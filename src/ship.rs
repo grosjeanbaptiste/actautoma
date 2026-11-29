@@ -183,23 +183,43 @@ pub fn ship(
     })
 }
 
-/// The primary checkout of the repository `dir` belongs to, when `dir` is a linked worktree of
-/// it and not the checkout itself.
-fn primary_checkout(runner: &impl Runner, dir: &Path) -> Option<PathBuf> {
+/// Where `dir` stands among the checkouts of its repository.
+pub(crate) enum Checkout {
+    /// The primary checkout itself.
+    Primary,
+    /// A linked worktree; the path is the primary checkout.
+    Linked(PathBuf),
+    /// Git did not say.
+    Unknown,
+}
+
+pub(crate) fn checkout_kind(runner: &impl Runner, dir: &Path) -> Checkout {
     let common = git(
         runner,
         dir,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )
-    .ok()?;
-    let top = git(runner, dir, &["rev-parse", "--show-toplevel"]).ok()?;
-    let primary = Path::new(common.trim()).parent()?.to_path_buf();
-    (!common.trim().is_empty() && primary != Path::new(top.trim())).then_some(primary)
+    );
+    let top = git(runner, dir, &["rev-parse", "--show-toplevel"]);
+    let (Ok(common), Ok(top)) = (common, top) else {
+        return Checkout::Unknown;
+    };
+    let Some(primary) = Path::new(common.trim()).parent().map(Path::to_path_buf) else {
+        return Checkout::Unknown;
+    };
+    if common.trim().is_empty() {
+        Checkout::Unknown
+    } else if primary == Path::new(top.trim()) {
+        Checkout::Primary
+    } else {
+        Checkout::Linked(primary)
+    }
 }
 
 /// Fast-forwards the primary checkout after a merge made from a linked worktree; the reason it
 /// stayed behind, if it did.
 fn stale_primary(runner: &impl Runner, dir: &Path) -> Option<String> {
-    let primary = primary_checkout(runner, dir)?;
+    let Checkout::Linked(primary) = checkout_kind(runner, dir) else {
+        return None;
+    };
     advance_checkout(runner, &primary).err()
 }

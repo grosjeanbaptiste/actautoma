@@ -46,6 +46,21 @@ encoded old folder. When the moved project's root `Cargo.toml` names its package
 platform (it already has the new name); `--dry-run` prints the rewrites and changes nothing.
 On this machine, `dotfiles project rename OWNER/OLD NEW` supplies the roots.
 
+### Landing a branch
+
+```text
+actautoma land -m MESSAGE [--path PATH]... [--trailer TEXT] [--base BRANCH] [--gate "PROGRAM ARGS"] [--no-merge] [--body TEXT] [--ci-wait SECONDS]
+```
+
+The whole pipeline in one verb, nothing left to hand: commit the `--path` files (none: the work
+is already committed; nothing to commit in them is not an error), catch up on `origin/BASE` with
+every conflict settled (`catch-up --union`: both sides of a hunk, the branch's version of a file
+the other side deleted), run the gate (a red gate puts the branch back as it was, before any
+push), push, open the pull request, merge it when `ship` says it is safe, then pull: the
+checkout lands on `BASE` fast-forwarded and the merged local branch is deleted. Run from a linked
+worktree, the primary checkout is fast-forwarded instead. A pull request that is held leaves the
+branch checked out. On `BASE` itself it refuses and touches nothing.
+
 ### Shipping a branch
 
 ```text
@@ -83,7 +98,7 @@ Commits exactly the listed paths and nothing else: a file a peer session staged 
 actautoma catch-up [--base BRANCH] [--dir DIR] [--union] [--gate COMMAND]
 ```
 
-Brings the checked-out branch onto `origin/BRANCH` (default `main`): `fetch`, then up to date (says how many commits are left to push), fast-forward when only behind, or, when diverged, a copy of the original as the local branch `backup/<branch>/<tip>` and a `rebase`. A conflict (files named) or uncommitted tracked changes make it fail and touch nothing. `--union` settles a conflict where both sides only add lines by keeping both (HEAD's first), resumes the replay itself and names the files; a deleted or renamed file is never guessed and stops as a conflict. `--gate COMMAND` runs a shell command in the repository after the replay; when it fails the branch is put back to the copy. It never pushes, tags or bumps a version. See `docs/adr/0001-catch-up.md`.
+Brings the checked-out branch onto `origin/BRANCH` (default `main`): `fetch`, then up to date (says how many commits are left to push), fast-forward when only behind, or, when diverged, a copy of the original as the local branch `backup/<branch>/<tip>` and a `rebase`. A conflict (files named) or uncommitted tracked changes make it fail and touch nothing. `--union` settles a conflict where both sides only add lines by keeping both (HEAD's first), resumes the replay itself and names the files; a file one side deleted keeps the branch's version (its edit, or its deletion) and is named too: nothing is left to stop on, the gate judges the guess. `--gate COMMAND` runs a shell command in the repository after the replay; when it fails the branch is put back to the copy. It never pushes, tags or bumps a version. See `docs/adr/0001-catch-up.md`.
 
 ### Moving a folder
 
