@@ -43,6 +43,8 @@ Used by hand instead:
 | `gh issue create`, `gh search issues`, `gh repo fork` for a problem found upstream | `actautoma report-upstream` | actautoma |
 | `actrepo pr merge` then restore a peer's checkout it switched to `main` | `actrepo pr merge --keep-checkout` (never switch a checkout that is not the merger's) | actrepo |
 
+Defects seen on 2026-11-27/28 (to fix, test first): (1) `actrepo move DIR --into PARENT` took more than 8 minutes with no output and, when it ended, had left the registry on the old paths (`actrepo list` showed `(missing)` until `actrepo scan`); it must update the registry itself and print progress. (2) It stops at a symlink already standing at the destination ("already exists") instead of naming it. (3) The `actautoma` binary on PATH answers only `rename-repo` (`actautoma` with no argument prints that single usage line), so `commit` and `ship` listed above were not reachable on this machine; `actinstall update` must bring it current, and `actrepo check` should flag an installed binary older than the repository's `main`. (4) `actrepo pr merge` ends with "PR merged, but the local update is incomplete" when `git fetch -p` fails on a full disk (ENOSPC); the message should name the cause.
+
 Known defects seen while shipping (to fix, test first): `actrepo pr merge`
 switched peers' checkouts to `main`; it reports "PR merged, but the local
 update is incomplete" when the worktree holds untracked generated files and
