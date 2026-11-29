@@ -148,7 +148,7 @@ const SHIP_USAGE: &str =
     "usage: actautoma ship [--gate \"PROGRAM ARGS\"] [--no-merge] [--body TEXT] [--ci-wait SECONDS]";
 
 /// The options of `actautoma ship ARGS`; `args[0]` is the verb.
-fn ship_options(args: &[String]) -> Result<crate::ship::Options, Error> {
+pub(crate) fn ship_options(args: &[String]) -> Result<crate::ship::Options, Error> {
     let mut options = crate::ship::Options {
         gate: None,
         merge: true,
@@ -195,7 +195,7 @@ fn ship_verb(
     say(out, &describe_ship(&outcome))
 }
 
-fn describe_ship(outcome: &crate::ship::Outcome) -> String {
+pub(crate) fn describe_ship(outcome: &crate::ship::Outcome) -> String {
     use crate::ship::Outcome;
     match outcome {
         Outcome::Merged { number, url } => format!("merged #{number} {url}"),
@@ -226,6 +226,9 @@ pub fn dispatch(
     }
     if args.first().map(String::as_str) == Some("ship") {
         return ship_verb(args, cwd, forge, runner, out);
+    }
+    if args.first().map(String::as_str) == Some("land") {
+        return crate::land::run(args, cwd, forge, runner, out);
     }
     if args.first().map(String::as_str) == Some("pin-propagate") {
         return crate::pin_propagate::run(args, cwd, env, runner, out);

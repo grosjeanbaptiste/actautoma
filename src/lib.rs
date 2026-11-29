@@ -13,6 +13,7 @@ mod gh_backup;
 pub mod glab;
 mod glab_backup;
 pub mod install_records;
+pub mod land;
 pub mod move_dir;
 mod pin_advance;
 mod pin_bump;
