@@ -105,7 +105,8 @@ pub fn run(
             paths.join(", ")
         )));
     };
-    writeln!(out, "committed {sha}").map_err(|e| Error::Run(format!("cannot write the answer: {e}")))
+    writeln!(out, "committed {sha}")
+        .map_err(|e| Error::Run(format!("cannot write the answer: {e}")))
 }
 
 #[cfg(test)]

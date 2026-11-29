@@ -1,9 +1,7 @@
 //! `actautoma land`: commit, catch up (every conflict settled), gate, push, pull request, merge,
 //! pull. Real git against a bare origin; only the hosting platform is faked.
 
-use actautoma::forge::{
-    Error, Forge, Mergeable, NewPullRequest, NewRepo, PullRequest, Repo,
-};
+use actautoma::forge::{Error, Forge, Mergeable, NewPullRequest, NewRepo, PullRequest, Repo};
 use actautoma::land::{land, Options};
 use actautoma::process::ProcessRunner;
 use actautoma::ship::{Options as ShipOptions, Outcome};
@@ -16,7 +14,14 @@ static N: AtomicUsize = AtomicUsize::new(0);
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(dir)
         .output()
@@ -60,7 +65,10 @@ fn world() -> World {
     git(&work, &["init", "-q", "-b", "main"]);
     git(&work, &["config", "user.name", "t"]);
     git(&work, &["config", "user.email", "t@t"]);
-    git(&work, &["remote", "add", "origin", origin.to_str().unwrap()]);
+    git(
+        &work,
+        &["remote", "add", "origin", origin.to_str().unwrap()],
+    );
     commit(&work, "a.txt", "one\ntwo\nthree\n");
     git(&work, &["push", "-q", "-u", "origin", "main"]);
     git(&root, &["clone", "-q", origin.to_str().unwrap(), "peer"]);
@@ -227,5 +235,8 @@ fn a_held_pull_request_leaves_the_branch_checked_out() {
     o.ship.merge = false;
     let out = go(&w, &o).unwrap();
     assert!(matches!(out, Outcome::Held { .. }), "{out:?}");
-    assert_eq!(git(&w.work, &["rev-parse", "--abbrev-ref", "HEAD"]), "feat/x");
+    assert_eq!(
+        git(&w.work, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "feat/x"
+    );
 }
