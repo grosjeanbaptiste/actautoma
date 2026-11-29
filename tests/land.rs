@@ -240,3 +240,30 @@ fn a_held_pull_request_leaves_the_branch_checked_out() {
         "feat/x"
     );
 }
+
+#[test]
+fn a_branch_pushed_before_catching_up_is_pushed_again_over_its_old_tip() {
+    let w = world();
+    commit(&w.work, "b.txt", "b\n");
+    git(&w.work, &["push", "-q", "-u", "origin", "feat/x"]);
+    peer_ships(&w, "c.txt", "c\n");
+    let out = go(&w, &options(&[], "true")).unwrap();
+    assert!(matches!(out, Outcome::Merged { .. }), "{out:?}");
+    assert!(w.work.join("b.txt").exists() && w.work.join("c.txt").exists());
+}
+
+#[test]
+fn a_branch_someone_else_pushed_to_is_not_overwritten() {
+    let w = world();
+    commit(&w.work, "b.txt", "b\n");
+    git(&w.work, &["push", "-q", "-u", "origin", "feat/x"]);
+    git(&w.peer, &["fetch", "-q", "origin", "feat/x:feat/x"]);
+    git(&w.peer, &["switch", "-q", "feat/x"]);
+    commit(&w.peer, "d.txt", "d\n");
+    git(&w.peer, &["push", "-q", "origin", "feat/x"]);
+    let theirs = git(&w.origin, &["rev-parse", "refs/heads/feat/x"]);
+    git(&w.peer, &["switch", "-q", "main"]);
+    peer_ships(&w, "c.txt", "c\n");
+    assert!(go(&w, &options(&[], "true")).is_err());
+    assert_eq!(git(&w.origin, &["rev-parse", "refs/heads/feat/x"]), theirs);
+}

@@ -123,7 +123,23 @@ pub fn ship(
             .run(program, &args, Some(dir))
             .map_err(|e| fail(format!("the gate failed, nothing was pushed: {e}")))?;
     }
-    git(runner, dir, &["push", "-u", "origin", &branch])?;
+    // A branch replayed on its base no longer fast-forwards its old pushed tip. That tip is
+    // overwritten only when every one of its commits has an equivalent here (`git cherry`
+    // prints no `+`): nobody else's work is lost, and the lease refuses a tip that moved since.
+    let lease = git(runner, dir, &["fetch", "-q", "origin", &branch])
+        .and_then(|_| git(runner, dir, &["rev-parse", "FETCH_HEAD"]))
+        .ok()
+        .map(|tip| tip.trim().to_owned())
+        .filter(|tip| !tip.is_empty())
+        .filter(|tip| {
+            git(runner, dir, &["cherry", "HEAD", tip])
+                .is_ok_and(|out| !out.lines().any(|l| l.starts_with('+')))
+        })
+        .map(|tip| format!("--force-with-lease={branch}:{tip}"));
+    let mut push = vec!["push", "-u"];
+    push.extend(lease.as_deref());
+    push.extend(["origin", branch.as_str()]);
+    git(runner, dir, &push)?;
     let subject = git(runner, dir, &["log", "-1", "--format=%s"])?
         .trim()
         .to_owned();
