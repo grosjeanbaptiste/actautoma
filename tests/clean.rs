@@ -255,3 +255,21 @@ fn a_branch_behind_the_base_that_adds_nothing_to_it_is_removed_with_its_worktree
         branch: "feat/behind".into()
     }));
 }
+
+#[test]
+fn a_branch_the_remote_already_deleted_is_still_cleaned() {
+    let dir = repo();
+    let wt = merged_with_worktree(&dir, "feat/gone");
+    // The platform deleted the branch at merge: origin lacks it, the local `origin/feat/gone`
+    // tracking ref is stale.
+    let origin = dir.parent().unwrap().join("origin.git");
+    git(&origin, &["branch", "-q", "-D", "feat/gone"]);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!wt.exists(), "worktree still there");
+    assert!(!has_local(&dir, "feat/gone"));
+    assert!(steps.contains(&Step::Removed {
+        branch: "feat/gone".into()
+    }));
+}
