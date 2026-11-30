@@ -2,7 +2,7 @@
 
 use crate::forge::{
     fields, parse_open_prs, parse_repo, CiRun, Error, Forge, Mergeable, NewPullRequest, NewRelease,
-    NewRepo, OpenPr, PullRequest, Repo, RepoSearch, Runner,
+    NewRepo, OpenPr, PullRequest, Release, Repo, RepoSearch, Runner,
 };
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,9 @@ const FIELDS: &str =
 const JQ: &str = r#"[.number,.title,.headRefName,.baseRefName,.author.login,.mergeable,.reviewDecision,.mergeStateStatus]|map(tostring)|join("\u001f")"#;
 
 const OPEN_JQ: &str = r#".[]|[.number,.author.login,.updatedAt]|map(tostring)|join("\u001f")"#;
+/// One release per line: tag, prerelease flag, file names joined by the record separator.
+const RELEASE_JQ: &str =
+    r#".[]|[.tag_name,(.prerelease|tostring),([.assets[].name]|join("\u001e"))]|join("\u001f")"#;
 const RUN_JQ: &str =
     r#".[]|[.workflowName,.conclusion,.status,.createdAt[0:10]]|map(tostring)|join("\u001f")"#;
 
@@ -229,6 +232,44 @@ impl<R: Runner> Forge for Gh<R> {
         let file = file.display().to_string();
         self.gh(&["release", "upload", tag, &file, "--repo", slug, "--clobber"])
             .map(drop)
+    }
+
+    fn releases(&self, slug: &str) -> Result<Vec<Release>, Error> {
+        let url = format!("repos/{slug}/releases?per_page=100");
+        let raw = self.gh(&["api", "--paginate", &url, "-q", RELEASE_JQ])?;
+        raw.lines()
+            .filter(|l| !l.is_empty())
+            .map(|line| {
+                let f: Vec<&str> = line.split('\u{1f}').collect();
+                let (tag, prerelease, assets) = match f[..] {
+                    [tag, "true", assets] => (tag, true, assets),
+                    [tag, "false", assets] => (tag, false, assets),
+                    _ => return Err(Error::Parse(line.to_string())),
+                };
+                Ok(Release {
+                    tag: tag.to_string(),
+                    prerelease,
+                    assets: assets
+                        .split('\u{1e}')
+                        .filter(|a| !a.is_empty())
+                        .map(String::from)
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
+    fn delete_release(&self, slug: &str, tag: &str) -> Result<(), Error> {
+        self.gh(&[
+            "release",
+            "delete",
+            tag,
+            "--repo",
+            slug,
+            "--yes",
+            "--cleanup-tag",
+        ])
+        .map(drop)
     }
 
     fn repo_exists(&self, owner: &str, name: &str) -> Result<bool, Error> {
@@ -540,6 +581,63 @@ mod tests {
         let f = Fake::answering(vec![Err(Error::Run("HTTP 401: Bad credentials".into()))]);
         let err = Gh::new(&f).release_exists("me/tap", "v9").unwrap_err();
         assert_eq!(err, Error::Run("HTTP 401: Bad credentials".into()));
+    }
+
+    #[test]
+    fn releases_lists_each_tag_with_its_prerelease_flag_and_file_names() {
+        let f = Fake::answering(vec![Ok(
+            "v1.0.0-beta.4\u{1f}true\u{1f}A-1.0.0-beta.4.dmg\u{1e}A-1.0.0-beta.4.msix\n\
+             v1.0.0\u{1f}false\u{1f}\n"
+                .into(),
+        )]);
+        let releases = Gh::new(&f).releases("me/tap").unwrap();
+        assert_eq!(
+            releases,
+            [
+                Release {
+                    tag: "v1.0.0-beta.4".into(),
+                    prerelease: true,
+                    assets: vec!["A-1.0.0-beta.4.dmg".into(), "A-1.0.0-beta.4.msix".into()],
+                },
+                Release {
+                    tag: "v1.0.0".into(),
+                    prerelease: false,
+                    assets: vec![],
+                },
+            ]
+        );
+        let args = f.call(0).1;
+        assert_eq!(
+            args[..3],
+            ["api", "--paginate", "repos/me/tap/releases?per_page=100"]
+        );
+    }
+
+    #[test]
+    fn releases_refuses_a_line_it_cannot_read() {
+        let f = Fake::answering(vec![Ok("v1\u{1f}maybe\u{1f}\n".into())]);
+        let err = Gh::new(&f).releases("me/tap").unwrap_err();
+        assert_eq!(err, Error::Parse("v1\u{1f}maybe\u{1f}".into()));
+    }
+
+    #[test]
+    fn delete_release_removes_the_release_and_its_tag_without_a_prompt() {
+        let f = Fake::answering(vec![Ok(String::new())]);
+        Gh::new(&f)
+            .delete_release("me/tap", "v1.0.0-beta.3")
+            .unwrap();
+        assert_eq!(
+            f.call(0).1,
+            [
+                "release",
+                "delete",
+                "v1.0.0-beta.3",
+                "--repo",
+                "me/tap",
+                "--yes",
+                "--cleanup-tag"
+            ]
+        );
     }
 
     #[test]
