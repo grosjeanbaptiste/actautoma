@@ -39,6 +39,41 @@ fn worktrees(runner: &dyn Runner, dir: &Path) -> Result<Vec<(PathBuf, String)>, 
     Ok(found)
 }
 
+/// The prefix of the copies `catch-up` keeps of a branch before replaying it.
+const BACKUP: &str = "backup/";
+
+/// Removes each `backup/..` branch whose commits all have an equivalent in `base`
+/// (`git cherry` prints no `+` line): it holds nothing more than `base`. Any other backup stays.
+fn backups(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<Vec<Step>, Error> {
+    let names = git(
+        runner,
+        dir,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/heads/backup/",
+        ],
+    )?;
+    let mut steps = Vec::new();
+    for name in names.lines().map(str::trim).filter(|n| !n.is_empty()) {
+        let cherry = git(runner, dir, &["cherry", base, name])?;
+        if cherry.lines().any(|l| l.starts_with('+')) {
+            steps.push(Step::Kept {
+                branch: name.to_owned(),
+                reason: "holds a commit the base lacks".into(),
+            });
+            continue;
+        }
+        if apply {
+            git(runner, dir, &["branch", "-D", name])?;
+        }
+        steps.push(Step::Removed {
+            branch: name.to_owned(),
+        });
+    }
+    Ok(steps)
+}
+
 /// Removes every merged branch with its worktree and remote copy; with `apply` false, reports
 /// the same steps and deletes nothing.
 ///
@@ -48,8 +83,9 @@ pub fn clean(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result
     let top = PathBuf::from(git(runner, dir, &["rev-parse", "--show-toplevel"])?.trim());
     let trees = worktrees(runner, dir)?;
     let mut steps = Vec::new();
+    steps.extend(backups(runner, dir, base, apply)?);
     for b in classify(runner, dir, base)? {
-        if b.name.starts_with("origin/") {
+        if b.name.starts_with("origin/") || b.name.starts_with(BACKUP) {
             continue;
         }
         // Superseded: merging it would change nothing, so the branch holds nothing the base
