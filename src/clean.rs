@@ -42,8 +42,20 @@ fn worktrees(runner: &dyn Runner, dir: &Path) -> Result<Vec<(PathBuf, String)>, 
 /// The prefix of the copies `catch-up` keeps of a branch before replaying it.
 const BACKUP: &str = "backup/";
 
-/// Removes each `backup/..` branch whose commits all have an equivalent in `base`
-/// (`git cherry` prints no `+` line): it holds nothing more than `base`. Any other backup stays.
+/// Whether merging `name` into `base` would change nothing: the merge is clean and its tree is
+/// `base`'s own. A conflict or any difference is "no": the backup may hold something.
+fn changes_nothing(runner: &dyn Runner, dir: &Path, base: &str, name: &str) -> bool {
+    let merged = git(runner, dir, &["merge-tree", "--write-tree", base, name]);
+    let tree = git(runner, dir, &["rev-parse", &format!("{base}^{{tree}}")]);
+    match (merged, tree) {
+        (Ok(merged), Ok(tree)) => merged.lines().next().map(str::trim) == Some(tree.trim()),
+        _ => false,
+    }
+}
+
+/// Removes each `backup/..` branch that holds nothing more than `base`: every commit has an
+/// equivalent in it (`git cherry` prints no `+` line), or merging the branch would change
+/// nothing (same effect, different patch). Any other backup stays.
 fn backups(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<Vec<Step>, Error> {
     let names = git(
         runner,
@@ -57,7 +69,7 @@ fn backups(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<V
     let mut steps = Vec::new();
     for name in names.lines().map(str::trim).filter(|n| !n.is_empty()) {
         let cherry = git(runner, dir, &["cherry", base, name])?;
-        if cherry.lines().any(|l| l.starts_with('+')) {
+        if cherry.lines().any(|l| l.starts_with('+')) && !changes_nothing(runner, dir, base, name) {
             steps.push(Step::Kept {
                 branch: name.to_owned(),
                 reason: "holds a commit the base lacks".into(),
