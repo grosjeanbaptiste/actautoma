@@ -273,3 +273,58 @@ fn a_branch_the_remote_already_deleted_is_still_cleaned() {
         branch: "feat/gone".into()
     }));
 }
+
+/// A `backup/..` branch with one commit; `merged` lands it in `main` (as `catch-up` leaves it
+/// once its replayed twin is merged), otherwise `main` lacks that commit.
+fn backup(dir: &Path, name: &str, merged: bool) {
+    git(dir, &["switch", "-q", "-c", name, "main"]);
+    commit(dir, "backup.txt", "b\n", "work");
+    git(dir, &["switch", "-q", "main"]);
+    if merged {
+        git(dir, &["merge", "-q", "--no-ff", "-m", "merge", name]);
+        git(dir, &["push", "-q", "origin", "main"]);
+    }
+}
+
+#[test]
+fn a_backup_branch_whose_commits_are_all_in_the_base_is_removed() {
+    let dir = repo();
+    backup(&dir, "backup/feat/x/abc", true);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!has_local(&dir, "backup/feat/x/abc"));
+    assert!(steps.contains(&Step::Removed {
+        branch: "backup/feat/x/abc".into()
+    }));
+}
+
+#[test]
+fn a_backup_branch_holding_a_commit_the_base_lacks_is_kept() {
+    let dir = repo();
+    backup(&dir, "backup/feat/x/abc", false);
+
+    clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(has_local(&dir, "backup/feat/x/abc"));
+}
+
+#[test]
+fn a_dry_run_keeps_a_removable_backup_but_reports_it() {
+    let dir = repo();
+    backup(&dir, "backup/feat/x/abc", true);
+
+    let steps = clean(&ProcessRunner, &dir, "main", false).unwrap();
+
+    assert!(has_local(&dir, "backup/feat/x/abc"));
+    assert!(steps.contains(&Step::Removed {
+        branch: "backup/feat/x/abc".into()
+    }));
+    let named: Vec<_> = steps
+        .iter()
+        .filter(|s| match s {
+            Step::Removed { branch } | Step::Kept { branch, .. } => branch == "backup/feat/x/abc",
+        })
+        .collect();
+    assert_eq!(named.len(), 1, "a backup is reported once: {named:?}");
+}
