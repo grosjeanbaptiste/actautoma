@@ -133,6 +133,15 @@ pub struct NewRelease {
     pub asset: Option<PathBuf>,
 }
 
+/// A published release, as listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    pub tag: String,
+    pub prerelease: bool,
+    /// The names of the files attached to it.
+    pub assets: Vec<String>,
+}
+
 /// What a search of repository names found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoSearch {
@@ -194,6 +203,14 @@ pub trait Forge {
         _file: &std::path::Path,
     ) -> Result<(), Error> {
         Err(Error::Unsupported("upload_release_asset".into()))
+    }
+    /// Every release of repository `slug`, newest first.
+    fn releases(&self, _slug: &str) -> Result<Vec<Release>, Error> {
+        Err(Error::Unsupported("releases".into()))
+    }
+    /// Deletes release `tag` of `slug` and its git tag.
+    fn delete_release(&self, _slug: &str, _tag: &str) -> Result<(), Error> {
+        Err(Error::Unsupported("delete_release".into()))
     }
     /// Repositories, under any owner, whose name matches `text` (first page, best first).
     fn search_repos(&self, _text: &str) -> Result<RepoSearch, Error> {
