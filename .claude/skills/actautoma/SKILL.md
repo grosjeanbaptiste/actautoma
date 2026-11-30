@@ -1,17 +1,26 @@
 ---
 name: actautoma
-description: Drive repository-hosting tools (gh, glab) through actautoma, and rename a repository everywhere with `actautoma rename-repo`. Use for a repository rename or when code needs a forge operation.
+description: Run every git and gh workflow through actautoma (commit, catch-up, ship, land, pin-propagate, rename, move). Use for any commit, push, pull request, merge, worktree, branch, or repository rename; raw git or gh only for a verb it lacks.
 ---
 
 # actautoma
 
-A Rust library over the hosting platforms' tools (`gh` adapter today) plus one binary.
+A Rust library over the hosting platforms' tools (`gh` adapter) plus one binary. Owner's rule (2026-11-30): git, gh, branches and worktrees are managed entirely by `actautoma`; raw `git` / `gh` is for a verb it lacks, and that verb is named and added to `ROADMAP.md`.
 
-## Command
+## Commands
 
-`actautoma rename-repo OWNER/OLD NEW [--dir OLD_DIR] [--root DIR]... [--children DIR]... [--registry FILE] [--bin-dir DIR] [--into DIR] [--local-only] [--dry-run]`
+- `actautoma commit --path PATH... -m MESSAGE [--trailer TEXT] [--dir DIR]`: commit those paths only.
+- `actautoma catch-up [--base BRANCH] [--dir DIR] [--union] [--gate COMMAND]`: bring the base into the branch, settling conflicts.
+- `actautoma ship [--gate "PROGRAM ARGS"] [--no-merge] [--body TEXT] [--ci-wait SECONDS]`: gate, push, pull request, merge when green. Never merges in `acteble_api` or `melos_apps`.
+- `actautoma land -m MESSAGE [--path PATH]... [--trailer TEXT] [--base BRANCH] [--gate "PROGRAM ARGS"] [--no-merge] [--body TEXT] [--ci-wait SECONDS]`: commit, catch-up, gate, push, pull request, merge, pull, in one run.
+- `actautoma pin-propagate DEP [--rev REV] [--root DIR] [--gate CMD] [--merge] [--dry-run]`: bump a pinned dependency in every consumer, one PR each.
+- `actautoma rename-repo OWNER/OLD NEW [...]`, `rename-family`, `rename-file`, `move DIR --into PARENT [...]`: renames and moves everywhere. Run `--dry-run` first.
 
-Renames the repository on the platform, its origin, its folder and its written references. Run `--dry-run` first. Prefer `actrepo rename`, which calls it.
+`actautoma <verb>` with no arguments prints that verb's usage; trust it over this page.
+
+## Missing (see `ROADMAP.md`)
+
+`worktree add|list|remove|prune` (`--superseded`, `--closed`), `pr view|list|retarget|close`, `unlock`. Until they exist, `actrepo worktree|pr` and raw git stay the transition form.
 
 ## Limits
 
