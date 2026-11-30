@@ -328,3 +328,51 @@ fn a_dry_run_keeps_a_removable_backup_but_reports_it() {
         .collect();
     assert_eq!(named.len(), 1, "a backup is reported once: {named:?}");
 }
+
+#[test]
+fn a_backup_whose_effect_the_base_already_has_is_removed_though_its_patch_differs() {
+    let dir = repo();
+    // The backup edits a.txt; `main` gets the same edit in a commit that also adds c.txt, so
+    // the two patches differ (`git cherry` sees the backup's commit as missing) but merging
+    // the backup into `main` changes nothing.
+    git(&dir, &["switch", "-q", "-c", "backup/feat/y/abc", "main"]);
+    commit(&dir, "a.txt", "edited\n", "edit");
+    git(&dir, &["switch", "-q", "main"]);
+    std::fs::write(dir.join("a.txt"), "edited\n").unwrap();
+    std::fs::write(dir.join("c.txt"), "c\n").unwrap();
+    git(&dir, &["add", "a.txt", "c.txt"]);
+    git(&dir, &["commit", "-q", "-m", "same edit and more"]);
+    git(&dir, &["push", "-q", "origin", "main"]);
+
+    clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!has_local(&dir, "backup/feat/y/abc"));
+}
+
+#[test]
+fn a_backup_that_would_change_the_base_when_merged_is_kept() {
+    let dir = repo();
+    git(&dir, &["switch", "-q", "-c", "backup/feat/y/abc", "main"]);
+    commit(&dir, "a.txt", "mine\n", "edit");
+    git(&dir, &["switch", "-q", "main"]);
+    commit(&dir, "c.txt", "c\n", "unrelated");
+    git(&dir, &["push", "-q", "origin", "main"]);
+
+    clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(has_local(&dir, "backup/feat/y/abc"));
+}
+
+#[test]
+fn a_backup_that_conflicts_with_the_base_is_kept() {
+    let dir = repo();
+    git(&dir, &["switch", "-q", "-c", "backup/feat/y/abc", "main"]);
+    commit(&dir, "a.txt", "mine\n", "edit");
+    git(&dir, &["switch", "-q", "main"]);
+    commit(&dir, "a.txt", "theirs\n", "other edit");
+    git(&dir, &["push", "-q", "origin", "main"]);
+
+    clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(has_local(&dir, "backup/feat/y/abc"));
+}
