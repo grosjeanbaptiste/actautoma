@@ -103,7 +103,15 @@ pub fn clean(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result
             )?;
             let on_remote = format!("refs/remotes/origin/{name}");
             if git(runner, dir, &["rev-parse", "--verify", "-q", &on_remote]).is_ok() {
-                git(runner, dir, &["push", "origin", "--delete", &name])?;
+                // The platform may have deleted the branch at merge: only the local tracking
+                // ref is left then, and deleting on the remote would fail. The remote is asked,
+                // not the tracking ref; a network failure still stops here.
+                let heads = git(runner, dir, &["ls-remote", "--heads", "origin", &name])?;
+                if heads.trim().is_empty() {
+                    git(runner, dir, &["update-ref", "-d", &on_remote])?;
+                } else {
+                    git(runner, dir, &["push", "origin", "--delete", &name])?;
+                }
             }
         }
         steps.push(Step::Removed { branch: name });
