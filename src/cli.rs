@@ -200,7 +200,9 @@ pub(crate) fn describe_ship(outcome: &crate::ship::Outcome) -> String {
     match outcome {
         Outcome::Merged { number, url } => format!("merged #{number} {url}"),
         Outcome::MergedStale { number, url, why } => {
-            format!("merged #{number} {url}; the primary checkout stayed behind: {why}")
+            format!(
+                "merged #{number} {url}; the local follow-up (checkout, reinstall) is incomplete: {why}"
+            )
         }
         Outcome::Held {
             number,
@@ -353,7 +355,7 @@ mod tests {
         });
         assert_eq!(
             line,
-            "merged #7 u; the primary checkout stayed behind: it is on `x`, not main"
+            "merged #7 u; the local follow-up (checkout, reinstall) is incomplete: it is on `x`, not main"
         );
     }
 

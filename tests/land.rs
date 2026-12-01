@@ -1,7 +1,9 @@
 //! `actautoma land`: commit, catch up (every conflict settled), gate, push, pull request, merge,
 //! pull. Real git against a bare origin; only the hosting platform is faked.
 
-use actautoma::forge::{Error, Forge, Mergeable, NewPullRequest, NewRepo, PullRequest, Repo};
+use actautoma::forge::{
+    Error, Forge, Mergeable, NewPullRequest, NewRepo, PullRequest, Repo, Runner,
+};
 use actautoma::land::{land, Options};
 use actautoma::process::ProcessRunner;
 use actautoma::ship::{Options as ShipOptions, Outcome};
@@ -152,8 +154,49 @@ fn options(paths: &[&str], gate: &str) -> Options {
     }
 }
 
+/// Real git, but `actinstall` is only recorded: a test must never reinstall this machine's binaries.
+struct Tools {
+    installs: RefCell<Vec<PathBuf>>,
+}
+
+impl Runner for Tools {
+    fn run(&self, program: &str, args: &[&str], dir: Option<&Path>) -> Result<String, Error> {
+        if program == "actinstall" {
+            assert_eq!(args, ["update"]);
+            self.installs.borrow_mut().push(dir.unwrap().to_path_buf());
+            return Ok(String::new());
+        }
+        ProcessRunner.run(program, args, dir)
+    }
+}
+
+fn go_with(w: &World, options: &Options, tools: &Tools) -> Result<Outcome, Error> {
+    land(&hub(w), tools, &w.work, options)
+}
+
 fn go(w: &World, options: &Options) -> Result<Outcome, Error> {
-    land(&hub(w), &ProcessRunner, &w.work, options)
+    go_with(
+        w,
+        options,
+        &Tools {
+            installs: RefCell::default(),
+        },
+    )
+}
+
+#[test]
+fn the_binaries_are_reinstalled_from_the_checkout_after_the_merge_pulled_it() {
+    let w = world();
+    write(&w.work, "b.txt", "b\n");
+    let tools = Tools {
+        installs: RefCell::default(),
+    };
+    let out = go_with(&w, &options(&["b.txt"], "true"), &tools).unwrap();
+    assert!(matches!(out, Outcome::Merged { .. }), "{out:?}");
+    assert_eq!(
+        tools.installs.borrow().as_slice(),
+        std::slice::from_ref(&w.work)
+    );
 }
 
 #[test]
