@@ -162,8 +162,10 @@ struct Tools {
 impl Runner for Tools {
     fn run(&self, program: &str, args: &[&str], dir: Option<&Path>) -> Result<String, Error> {
         if program == "actinstall" {
-            assert_eq!(args, ["update"]);
-            self.installs.borrow_mut().push(dir.unwrap().to_path_buf());
+            // `--repo` keeps the update to this repository: a bare `update` also runs brew upgrade.
+            let dir = dir.unwrap();
+            assert_eq!(args, ["update", "--repo", dir.to_str().unwrap()]);
+            self.installs.borrow_mut().push(dir.to_path_buf());
             return Ok(String::new());
         }
         ProcessRunner.run(program, args, dir)
