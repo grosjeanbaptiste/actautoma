@@ -27,8 +27,13 @@ pub fn advance_checkout(runner: &impl Runner, dir: &Path) -> Result<(), String> 
     git(&["merge", "--ff-only", "origin/main"])
         .map_err(|e| format!("fast-forward refused: {e}"))?;
     // The binaries of this repository follow its `main`: reinstall now that `main` moved.
+    // `--repo` limits the update to this repository: a bare `actinstall update` also runs
+    // `brew upgrade` for the whole machine.
+    let repo = dir
+        .to_str()
+        .ok_or_else(|| format!("{} is not valid UTF-8, cannot reinstall", dir.display()))?;
     runner
-        .run("actinstall", &["update"], Some(dir))
+        .run("actinstall", &["update", "--repo", repo], Some(dir))
         .map(drop)
         .map_err(|e| format!("the checkout is current but actinstall update failed: {e}"))
 }
@@ -62,7 +67,7 @@ mod tests {
             fake.call(4),
             (
                 "actinstall".into(),
-                vec!["update".into()],
+                vec!["update".into(), "--repo".into(), "/repo".into()],
                 Some("/repo".into())
             )
         );
