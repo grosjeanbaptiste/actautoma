@@ -1,4 +1,4 @@
-# actautoma — state as of 2026-11-27
+# actautoma — state as of 2026-12-02
 
 The verified, current state of this project. Every session reads this file
 first and updates it after any act that changes the state (a send, a merge,
