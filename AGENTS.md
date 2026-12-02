@@ -21,14 +21,17 @@ GitHub, `glab` for GitLab, and others. The `Forge` port and the `gh` adapter exi
 
 ## Conventions
 
-- <key convention 1>
-- <key convention 2>
+- Run cargo through `actqueue run --medium -- cargo test|clippy --all-targets -- -D warnings`, and `cargo fmt --check`.
+- A new git or gh verb is a `Forge` port method with a `gh` adapter; a verb the repository lacks is added to `ROADMAP.md`.
 
 ## Commands worth knowing
 
 | Want | Run |
 |---|---|
-| <task> | `<command>` |
+| Test | `actqueue run --medium -- cargo test` |
+| Lint | `actqueue run --medium -- cargo clippy --all-targets -- -D warnings` |
+| Commit by pathspec | `actautoma commit --path P... -m MSG` |
+| Merge a branch | `actautoma ship --gate "PROGRAM ARGS"` |
 
 ## When in doubt
 
