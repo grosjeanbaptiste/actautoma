@@ -90,6 +90,9 @@ fn peer_ships(w: &World, file: &str, text: &str) {
 struct Hub {
     origin: PathBuf,
     merged: RefCell<Vec<u64>>,
+    /// Like `gh pr merge --delete-branch` run in this checkout: it also switches it to `main`
+    /// and deletes the local branch.
+    local: Option<PathBuf>,
 }
 
 impl Forge for Hub {
@@ -112,6 +115,10 @@ impl Forge for Hub {
         let tip = git(&self.origin, &["rev-parse", "refs/heads/feat/x"]);
         git(&self.origin, &["update-ref", "refs/heads/main", &tip]);
         self.merged.borrow_mut().push(number);
+        if let Some(work) = &self.local {
+            git(work, &["switch", "-q", "main"]);
+            git(work, &["branch", "-D", "feat/x"]);
+        }
         Ok(())
     }
     fn view_repo(&self) -> Result<Repo, Error> {
@@ -135,6 +142,7 @@ fn hub(w: &World) -> Hub {
     Hub {
         origin: w.origin.clone(),
         merged: RefCell::default(),
+        local: None,
     }
 }
 
@@ -311,4 +319,20 @@ fn a_branch_someone_else_pushed_to_is_not_overwritten() {
     peer_ships(&w, "c.txt", "c\n");
     assert!(go(&w, &options(&[], "true")).is_err());
     assert_eq!(git(&w.origin, &["rev-parse", "refs/heads/feat/x"]), theirs);
+}
+
+#[test]
+fn a_branch_the_platform_tool_already_deleted_is_not_a_stale_landing() {
+    let w = world();
+    write(&w.work, "b.txt", "b\n");
+    let gh = Hub {
+        local: Some(w.work.clone()),
+        ..hub(&w)
+    };
+    let tools = Tools {
+        installs: RefCell::default(),
+    };
+    let out = land(&gh, &tools, &w.work, &options(&["b.txt"], "true")).unwrap();
+    assert!(matches!(out, Outcome::Merged { number: 7, .. }), "{out:?}");
+    assert_eq!(git(&w.work, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
 }
