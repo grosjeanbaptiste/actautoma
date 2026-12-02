@@ -114,6 +114,11 @@ fn settle_here(runner: &impl Runner, dir: &Path, branch: &str, base: &str) -> Re
     git(&["fetch", "-q", "origin"]).map_err(|e| format!("fetch failed: {e}"))?;
     git(&["switch", "-q", base]).map_err(|e| format!("cannot switch to {base}: {e}"))?;
     advance_checkout(runner, dir)?;
+    // `gh pr merge --delete-branch` may have deleted it already: nothing left to do then.
+    let local = format!("refs/heads/{branch}");
+    if git(&["rev-parse", "--verify", "--quiet", &local]).is_err() {
+        return Ok(());
+    }
     // The platform squashes, so the branch never shows as merged to git; the platform said it is.
     git(&["branch", "-D", branch])
         .map(drop)
