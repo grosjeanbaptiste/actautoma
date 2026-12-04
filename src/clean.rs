@@ -14,8 +14,9 @@ use std::path::{Path, PathBuf};
 /// What `clean` did, or would do, for one branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// The branch, its worktree and its remote copy are gone.
-    Removed { branch: String },
+    /// The branch, its worktree and its remote copy are gone; `tip` is the short sha the branch
+    /// pointed at, so `git reflog` or `git branch NAME TIP` brings it back.
+    Removed { branch: String, tip: String },
     /// The branch was left, for `reason`.
     Kept { branch: String, reason: String },
 }
@@ -37,6 +38,13 @@ fn worktrees(runner: &dyn Runner, dir: &Path) -> Result<Vec<(PathBuf, String)>, 
         }
     }
     Ok(found)
+}
+
+/// The short sha `name` points at; empty when git cannot say.
+fn tip(runner: &dyn Runner, dir: &Path, name: &str) -> String {
+    git(runner, dir, &["rev-parse", "--short", name])
+        .map(|t| t.trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// The prefix of the copies `catch-up` keeps of a branch before replaying it.
@@ -76,11 +84,13 @@ fn backups(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<V
             });
             continue;
         }
+        let tip = tip(runner, dir, name);
         if apply {
             git(runner, dir, &["branch", "-D", name])?;
         }
         steps.push(Step::Removed {
             branch: name.to_owned(),
+            tip,
         });
     }
     Ok(steps)
@@ -168,6 +178,7 @@ fn clean_scoped(
                 continue;
             }
         }
+        let tip = tip(runner, dir, &name);
         if apply {
             if let Some(p) = tree {
                 git(runner, dir, &["worktree", "remove", &p.to_string_lossy()])?;
@@ -191,7 +202,7 @@ fn clean_scoped(
                 }
             }
         }
-        steps.push(Step::Removed { branch: name });
+        steps.push(Step::Removed { branch: name, tip });
     }
     Ok(steps)
 }

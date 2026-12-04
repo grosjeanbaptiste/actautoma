@@ -9,6 +9,8 @@ tokens or personal identifiers here.
 
 ## Decisions
 
+- 2026-12-04 (branch `feat/clean-prints-tips`): `clean::Step::Removed` carries `tip` (short sha) and `clean`, `ship` print `removed BRANCH TIP`; `tests/clean.rs` and `tests/clean_cli.rs` seen red then green, clippy `-D warnings` clean. API change: `actrepo` matches `Step::Removed { branch }` and must adapt when it bumps its pin.
+
 - 2026-12-04 (branch `fix/ship-push-race`): `ship` treats a push rejected with "cannot lock ref" (the post-commit hook pushing the same branch) as done when the remote already holds HEAD, else retries once; 4 tests in `tests/ship.rs` seen red then green, suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, `actrepo clean`/`worktree prune` as aliases.
 
 - 2026-12-04 (branch `feat/ship-cleans-worktree`): `ship` run in a linked worktree now removes its own branch and worktree after the merge, through `clean::clean_branch` (only that branch, never another session's); `tests/ship_cli.rs` (real git, local forge) seen red then green, full suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, push race with the post-commit hook, `actrepo clean`/`worktree prune` as aliases.

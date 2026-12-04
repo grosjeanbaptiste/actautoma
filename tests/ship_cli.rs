@@ -131,7 +131,7 @@ fn a_ship_from_a_linked_worktree_removes_the_branch_and_the_worktree() {
 
     let out = String::from_utf8(out).unwrap();
     assert!(out.starts_with("merged #1"), "{out}");
-    assert!(out.contains("removed feat/x"), "{out}");
+    assert!(out.contains("removed feat/x "), "{out}");
     assert!(!wt.exists(), "worktree still there");
     assert!(git(&work, &["branch", "--list", "feat/x"]).is_empty());
     assert!(git(&work, &["ls-remote", "--heads", "origin", "feat/x"]).is_empty());

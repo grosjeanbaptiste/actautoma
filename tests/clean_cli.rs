@@ -85,9 +85,10 @@ fn clean(cwd: &Path, args: &[&str]) -> (Result<(), actautoma::forge::Error>, Str
 #[test]
 fn a_merged_branch_is_removed_and_said() {
     let (work, wt) = merged();
+    let tip = git(&work, &["rev-parse", "--short", "feat/done"]);
     let (result, out) = clean(&work, &[]);
     result.unwrap();
-    assert_eq!(out, "removed feat/done\n");
+    assert_eq!(out, format!("removed feat/done {}\n", tip.trim()));
     assert!(!wt.exists());
     assert!(git(&work, &["branch", "--list", "feat/done"])
         .trim()
@@ -100,9 +101,10 @@ fn a_merged_branch_is_removed_and_said() {
 #[test]
 fn dry_run_says_what_would_go_and_deletes_nothing() {
     let (work, wt) = merged();
+    let tip = git(&work, &["rev-parse", "--short", "feat/done"]);
     let (result, out) = clean(&work, &["--dry-run"]);
     result.unwrap();
-    assert_eq!(out, "would remove feat/done\n");
+    assert_eq!(out, format!("would remove feat/done {}\n", tip.trim()));
     assert!(wt.exists());
 }
 

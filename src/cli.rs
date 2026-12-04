@@ -221,7 +221,7 @@ fn ship_verb(
 
 fn describe_step(step: &crate::clean::Step) -> String {
     match step {
-        crate::clean::Step::Removed { branch } => format!("removed {branch}"),
+        crate::clean::Step::Removed { branch, tip } => format!("removed {branch} {tip}"),
         crate::clean::Step::Kept { branch, reason } => format!("kept {branch}: {reason}"),
     }
 }

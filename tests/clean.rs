@@ -96,6 +96,25 @@ fn merged_with_worktree(dir: &Path, name: &str) -> PathBuf {
     wt
 }
 
+fn removed(steps: &[Step], name: &str) -> bool {
+    steps
+        .iter()
+        .any(|s| matches!(s, Step::Removed { branch, .. } if branch == name))
+}
+
+#[test]
+fn a_removed_step_carries_the_tip_so_reflog_can_recover_it() {
+    let dir = repo();
+    merged_with_worktree(&dir, "feat/tip");
+    let tip = git_out(&dir, &["rev-parse", "--short", "feat/tip"]);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(steps.iter().any(
+        |s| matches!(s, Step::Removed { branch, tip: t } if branch == "feat/tip" && t == tip.trim())
+    ));
+}
+
 fn has_local(dir: &Path, name: &str) -> bool {
     !git_out(dir, &["branch", "--list", name]).trim().is_empty()
 }
@@ -116,9 +135,7 @@ fn a_merged_pushed_branch_loses_its_worktree_and_both_refs() {
     assert!(!wt.exists(), "worktree still there");
     assert!(!has_local(&dir, "feat/done"));
     assert!(!has_remote(&dir, "feat/done"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "feat/done".into()
-    }));
+    assert!(removed(&steps, "feat/done"));
 }
 
 #[test]
@@ -174,9 +191,7 @@ fn a_dry_run_reports_and_deletes_nothing() {
     assert!(wt.exists());
     assert!(has_local(&dir, "feat/dry"));
     assert!(has_remote(&dir, "feat/dry"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "feat/dry".into()
-    }));
+    assert!(removed(&steps, "feat/dry"));
 }
 
 #[test]
@@ -208,9 +223,7 @@ fn a_branch_never_pushed_whose_tree_is_the_base_is_removed_with_its_worktree() {
 
     assert!(!wt.exists(), "worktree still there");
     assert!(!has_local(&dir, "feat/same"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "feat/same".into()
-    }));
+    assert!(removed(&steps, "feat/same"));
 }
 
 #[test]
@@ -251,9 +264,7 @@ fn a_branch_behind_the_base_that_adds_nothing_to_it_is_removed_with_its_worktree
 
     assert!(!wt.exists(), "worktree still there");
     assert!(!has_local(&dir, "feat/behind"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "feat/behind".into()
-    }));
+    assert!(removed(&steps, "feat/behind"));
 }
 
 #[test]
@@ -269,9 +280,7 @@ fn a_branch_the_remote_already_deleted_is_still_cleaned() {
 
     assert!(!wt.exists(), "worktree still there");
     assert!(!has_local(&dir, "feat/gone"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "feat/gone".into()
-    }));
+    assert!(removed(&steps, "feat/gone"));
 }
 
 /// A `backup/..` branch with one commit; `merged` lands it in `main` (as `catch-up` leaves it
@@ -294,9 +303,7 @@ fn a_backup_branch_whose_commits_are_all_in_the_base_is_removed() {
     let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
 
     assert!(!has_local(&dir, "backup/feat/x/abc"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "backup/feat/x/abc".into()
-    }));
+    assert!(removed(&steps, "backup/feat/x/abc"));
 }
 
 #[test]
@@ -317,13 +324,13 @@ fn a_dry_run_keeps_a_removable_backup_but_reports_it() {
     let steps = clean(&ProcessRunner, &dir, "main", false).unwrap();
 
     assert!(has_local(&dir, "backup/feat/x/abc"));
-    assert!(steps.contains(&Step::Removed {
-        branch: "backup/feat/x/abc".into()
-    }));
+    assert!(removed(&steps, "backup/feat/x/abc"));
     let named: Vec<_> = steps
         .iter()
         .filter(|s| match s {
-            Step::Removed { branch } | Step::Kept { branch, .. } => branch == "backup/feat/x/abc",
+            Step::Removed { branch, .. } | Step::Kept { branch, .. } => {
+                branch == "backup/feat/x/abc"
+            }
         })
         .collect();
     assert_eq!(named.len(), 1, "a backup is reported once: {named:?}");
@@ -385,12 +392,8 @@ fn clean_branch_touches_only_the_branch_it_is_given() {
 
     let steps = clean_branch(&ProcessRunner, &dir, "main", "feat/mine").unwrap();
 
-    assert_eq!(
-        steps,
-        vec![Step::Removed {
-            branch: "feat/mine".into()
-        }]
-    );
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(removed(&steps, "feat/mine"));
     assert!(!mine.exists());
     assert!(other.exists());
     assert!(has_local(&dir, "feat/other"));
