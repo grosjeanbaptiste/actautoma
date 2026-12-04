@@ -8,7 +8,7 @@ implemented in `actautoma`, test first. `actrepo` is a wrapper and an API over
 it, with at most an alias per verb. A workflow that only `actrepo` has today is
 listed below as missing here, then moved.
 
-Missing, found 2026-12-04: `actautoma clean [--dry-run]`. For every branch whose
+Done 2026-12-04: `actautoma clean [--base B] [--dir D] [--dry-run]` (`src/clean_cli.rs`, over `clean::clean`). Still open: print each tip sha, and `ship` run inside a linked worktree must remove the local branch and the worktree itself (today it only deletes the `origin` copy), and must not lose the push race with the post-commit hook ("cannot lock ref"). `actrepo clean` and `actrepo worktree prune` then become aliases. The verb: for every branch whose
 content `origin/main` already holds, with or without a pull request, remove the
 local branch, its worktree (clean ones only, a dirty one is kept and the file is
 named) and its `origin` copy; print each tip sha so `git reflog` can recover it.
