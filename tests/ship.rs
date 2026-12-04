@@ -20,6 +20,9 @@ struct Tools {
     primary_status: &'static str,
     /// Directory each command ran in, one per `ran` line.
     dirs: RefCell<Vec<String>>,
+    /// What the pushes answer, one per push, then success; and what the remote branch holds.
+    push_errors: RefCell<Vec<&'static str>>,
+    fetch_head: &'static str,
 }
 
 impl Tools {
@@ -33,6 +36,8 @@ impl Tools {
             primary_branch: "main",
             primary_status: "",
             dirs: RefCell::default(),
+            push_errors: RefCell::default(),
+            fetch_head: "",
         }
     }
     /// A linked worktree `/p/wt` of the repository whose primary checkout is `/p/repo`.
@@ -61,6 +66,11 @@ impl Runner for &Tools {
             "git status --porcelain --untracked-files=no" => Ok(self.primary_status.into()),
             "git rev-parse --abbrev-ref HEAD" => Ok("feat/x\n".into()),
             "git status --porcelain" => Ok(self.status.into()),
+            "git rev-parse HEAD" => Ok("abc\n".into()),
+            "git rev-parse FETCH_HEAD" => Ok(self.fetch_head.into()),
+            l if l.starts_with("git push") && !self.push_errors.borrow().is_empty() => {
+                Err(Error::Run(self.push_errors.borrow_mut().remove(0).into()))
+            }
             "git log -1 --format=%s" => Ok("feat: add x\n".into()),
             "git log -1 --format=%b" => Ok("Body of x.\n".into()),
             "gate --all" if self.gate_fails => Err(Error::Run("gate: RED".into())),
@@ -549,4 +559,52 @@ fn a_held_pull_request_advances_nothing() {
     let out = go(&tools, &hub, &options()).unwrap();
     assert!(matches!(out, Outcome::Held { .. }), "{out:?}");
     assert!(!tools.ran().iter().any(|l| l.starts_with("git merge")));
+}
+
+const LOCK: &str = "! [remote rejected] feat/x -> feat/x (cannot lock ref 'refs/heads/feat/x')";
+
+fn pushes(tools: &Tools) -> usize {
+    tools
+        .ran()
+        .iter()
+        .filter(|l| l.starts_with("git push"))
+        .count()
+}
+
+#[test]
+fn a_push_that_lost_the_race_to_a_hook_is_done_when_the_remote_holds_the_commit() {
+    let mut tools = Tools::new();
+    tools.push_errors = RefCell::new(vec![LOCK]);
+    tools.fetch_head = "abc\n";
+    let outcome = go(&tools, &Hub::new("me/r"), &options()).unwrap();
+    assert!(matches!(outcome, Outcome::Merged { .. }), "{outcome:?}");
+    assert_eq!(pushes(&tools), 1);
+}
+
+#[test]
+fn a_push_that_lost_the_race_is_retried_once_when_the_remote_lacks_the_commit() {
+    let mut tools = Tools::new();
+    tools.push_errors = RefCell::new(vec![LOCK]);
+    tools.fetch_head = "old\n";
+    let outcome = go(&tools, &Hub::new("me/r"), &options()).unwrap();
+    assert!(matches!(outcome, Outcome::Merged { .. }), "{outcome:?}");
+    assert_eq!(pushes(&tools), 2);
+}
+
+#[test]
+fn any_other_push_failure_stops_and_says_so() {
+    let mut tools = Tools::new();
+    tools.push_errors = RefCell::new(vec!["rejected: non-fast-forward"]);
+    let err = go(&tools, &Hub::new("me/r"), &options()).unwrap_err();
+    assert!(format!("{err:?}").contains("non-fast-forward"), "{err:?}");
+    assert_eq!(pushes(&tools), 1);
+}
+
+#[test]
+fn a_lost_race_twice_in_a_row_stops() {
+    let mut tools = Tools::new();
+    tools.push_errors = RefCell::new(vec![LOCK, LOCK]);
+    tools.fetch_head = "old\n";
+    assert!(go(&tools, &Hub::new("me/r"), &options()).is_err());
+    assert_eq!(pushes(&tools), 2);
 }
