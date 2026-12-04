@@ -139,7 +139,21 @@ pub fn ship(
     let mut push = vec!["push", "-u"];
     push.extend(lease.as_deref());
     push.extend(["origin", branch.as_str()]);
-    git(runner, dir, &push)?;
+    if let Err(e) = git(runner, dir, &push) {
+        // The post-commit hook pushes the same branch at the same moment: the remote locks the
+        // ref for one of the two. Done when the remote now holds this commit; otherwise once more.
+        let raced = matches!(&e, Error::Run(m) if m.contains("cannot lock ref"));
+        if !raced {
+            return Err(e);
+        }
+        let held = git(runner, dir, &["fetch", "-q", "origin", &branch])
+            .and_then(|_| git(runner, dir, &["rev-parse", "FETCH_HEAD"]))
+            .and_then(|remote| Ok((remote, git(runner, dir, &["rev-parse", "HEAD"])?)))
+            .is_ok_and(|(remote, head)| remote.trim() == head.trim());
+        if !held {
+            git(runner, dir, &push)?;
+        }
+    }
     let subject = git(runner, dir, &["log", "-1", "--format=%s"])?
         .trim()
         .to_owned();

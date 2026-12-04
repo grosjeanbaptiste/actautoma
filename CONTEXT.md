@@ -9,6 +9,8 @@ tokens or personal identifiers here.
 
 ## Decisions
 
+- 2026-12-04 (branch `fix/ship-push-race`): `ship` treats a push rejected with "cannot lock ref" (the post-commit hook pushing the same branch) as done when the remote already holds HEAD, else retries once; 4 tests in `tests/ship.rs` seen red then green, suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, `actrepo clean`/`worktree prune` as aliases.
+
 - 2026-12-04 (branch `feat/ship-cleans-worktree`): `ship` run in a linked worktree now removes its own branch and worktree after the merge, through `clean::clean_branch` (only that branch, never another session's); `tests/ship_cli.rs` (real git, local forge) seen red then green, full suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, push race with the post-commit hook, `actrepo clean`/`worktree prune` as aliases.
 
 - 2026-12-04 (branch `feat/clean-verb`): `actautoma clean [--base B] [--dir D] [--dry-run]` exists as a verb over `clean::clean` (`src/clean_cli.rs`, `tests/clean_cli.rs`, 3 tests seen red then green, clippy `-D warnings` and fmt clean). Open: `ship` from a linked worktree leaves the local branch and worktree; push race with the post-commit hook.
