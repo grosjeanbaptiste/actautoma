@@ -106,7 +106,7 @@ Brings the checked-out branch onto `origin/BRANCH` (default `main`): `fetch`, th
 actautoma clean [--base BRANCH] [--dir DIR] [--dry-run]
 ```
 
-For each branch the base (default `main`) already holds, removes the local branch, its worktree and its `origin` copy, and prints `removed BRANCH`. A branch never pushed, checked out in the main checkout, or with a dirty worktree is kept and printed as `kept BRANCH: reason`. `--dry-run` prints `would remove BRANCH` and deletes nothing. `ship` run inside a linked worktree does the same for its own branch once merged, and prints `removed BRANCH`. `backup/*` branches that hold nothing more than the base go too.
+For each branch the base (default `main`) already holds, removes the local branch, its worktree and its `origin` copy, and prints `removed BRANCH TIP`. A branch never pushed, checked out in the main checkout, or with a dirty worktree is kept and printed as `kept BRANCH: reason`. `--dry-run` prints `would remove BRANCH` and deletes nothing. `ship` run inside a linked worktree does the same for its own branch once merged, and prints `removed BRANCH`. `backup/*` branches that hold nothing more than the base go too.
 
 ### Moving a folder
 

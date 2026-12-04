@@ -34,7 +34,7 @@ pub fn run(
     let verb = if dry { "would remove" } else { "removed" };
     for step in clean(runner, &dir, &base, !dry)? {
         let line = match step {
-            Step::Removed { branch } => format!("{verb} {branch}"),
+            Step::Removed { branch, tip } => format!("{verb} {branch} {tip}"),
             Step::Kept { branch, reason } => format!("kept {branch}: {reason}"),
         };
         writeln!(out, "{line}").map_err(|e| Error::Run(e.to_string()))?;
