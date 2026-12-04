@@ -23,6 +23,7 @@ GitHub, `glab` for GitLab, and others. The `Forge` port and the `gh` adapter exi
 
 - Run cargo through `actqueue run --medium -- cargo test|clippy --all-targets -- -D warnings`, and `cargo fmt --check`.
 - A new git or gh verb is a `Forge` port method with a `gh` adapter; a verb the repository lacks is added to `ROADMAP.md`.
+- Every automated workflow is implemented here, test first (owner, 2026-12-04): ship, merge, clean up merged branches, worktrees and `origin` copies, resolve conflicts, propagate pins, release and publish chains. `actrepo` is only a wrapper and an API over these verbs and holds no workflow logic. A leftover branch, worktree or `origin` copy after a merge is a defect of this repository.
 
 ## Commands worth knowing
 
