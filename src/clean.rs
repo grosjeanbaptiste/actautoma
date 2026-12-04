@@ -92,12 +92,41 @@ fn backups(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<V
 /// # Errors
 /// When a git call fails.
 pub fn clean(runner: &dyn Runner, dir: &Path, base: &str, apply: bool) -> Result<Vec<Step>, Error> {
+    clean_scoped(runner, dir, base, apply, None)
+}
+
+/// [`clean`] for the one branch `branch`, the backups left alone: what `ship` runs after its
+/// own merge, so it never touches the work of another session.
+///
+/// # Errors
+/// When a git call fails.
+pub fn clean_branch(
+    runner: &dyn Runner,
+    dir: &Path,
+    base: &str,
+    branch: &str,
+) -> Result<Vec<Step>, Error> {
+    clean_scoped(runner, dir, base, true, Some(branch))
+}
+
+fn clean_scoped(
+    runner: &dyn Runner,
+    dir: &Path,
+    base: &str,
+    apply: bool,
+    only: Option<&str>,
+) -> Result<Vec<Step>, Error> {
     let top = PathBuf::from(git(runner, dir, &["rev-parse", "--show-toplevel"])?.trim());
     let trees = worktrees(runner, dir)?;
     let mut steps = Vec::new();
-    steps.extend(backups(runner, dir, base, apply)?);
+    if only.is_none() {
+        steps.extend(backups(runner, dir, base, apply)?);
+    }
     for b in classify(runner, dir, base)? {
         if b.name.starts_with("origin/") || b.name.starts_with(BACKUP) {
+            continue;
+        }
+        if only.is_some_and(|o| o != b.name) {
             continue;
         }
         // Superseded: merging it would change nothing, so the branch holds nothing the base

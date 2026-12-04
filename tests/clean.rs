@@ -1,6 +1,6 @@
 //! `clean::clean` on scratch repositories: merged work goes, everything else stays.
 
-use actautoma::clean::{clean, Step};
+use actautoma::clean::{clean, clean_branch, Step};
 use actautoma::process::ProcessRunner;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -375,4 +375,24 @@ fn a_backup_that_conflicts_with_the_base_is_kept() {
     clean(&ProcessRunner, &dir, "main", true).unwrap();
 
     assert!(has_local(&dir, "backup/feat/y/abc"));
+}
+
+#[test]
+fn clean_branch_touches_only_the_branch_it_is_given() {
+    let dir = repo();
+    let mine = merged_with_worktree(&dir, "feat/mine");
+    let other = merged_with_worktree(&dir, "feat/other");
+
+    let steps = clean_branch(&ProcessRunner, &dir, "main", "feat/mine").unwrap();
+
+    assert_eq!(
+        steps,
+        vec![Step::Removed {
+            branch: "feat/mine".into()
+        }]
+    );
+    assert!(!mine.exists());
+    assert!(other.exists());
+    assert!(has_local(&dir, "feat/other"));
+    assert!(has_remote(&dir, "feat/other"));
 }
