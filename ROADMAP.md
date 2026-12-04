@@ -1,5 +1,21 @@
 # Roadmap
 
+## Directive (owner, 2026-12-04): every automated workflow is built here
+
+Not only git and gh: anything that chains steps without a person (ship, merge,
+clean up, resolve conflicts, propagate pins, release and publish chains) is
+implemented in `actautoma`, test first. `actrepo` is a wrapper and an API over
+it, with at most an alias per verb. A workflow that only `actrepo` has today is
+listed below as missing here, then moved.
+
+Missing, found 2026-12-04: `actautoma clean [--dry-run]`. For every branch whose
+content `origin/main` already holds, with or without a pull request, remove the
+local branch, its worktree (clean ones only, a dirty one is kept and the file is
+named) and its `origin` copy; print each tip sha so `git reflog` can recover it.
+It replaces `actrepo clean` and `actrepo worktree prune`, which split this work
+(`prune` removes local branches only). A branch of another session with
+uncommitted work is never touched.
+
 ## Directive (owner, 2026-11-23): `actrepo` and `actautoma` handle every git and gh workflow
 
 Every workflow an agent or the owner runs with `git` or `gh` goes through
