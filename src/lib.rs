@@ -4,6 +4,7 @@ pub mod binary;
 pub mod branches;
 pub mod catch_up;
 pub mod clean;
+pub mod clean_cli;
 pub mod cli;
 pub mod commit;
 pub mod family;
