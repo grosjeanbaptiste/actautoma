@@ -9,6 +9,8 @@ tokens or personal identifiers here.
 
 ## Decisions
 
+- 2026-12-04 (branch `feat/ship-cleans-worktree`): `ship` run in a linked worktree now removes its own branch and worktree after the merge, through `clean::clean_branch` (only that branch, never another session's); `tests/ship_cli.rs` (real git, local forge) seen red then green, full suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, push race with the post-commit hook, `actrepo clean`/`worktree prune` as aliases.
+
 - 2026-12-04 (branch `feat/clean-verb`): `actautoma clean [--base B] [--dir D] [--dry-run]` exists as a verb over `clean::clean` (`src/clean_cli.rs`, `tests/clean_cli.rs`, 3 tests seen red then green, clippy `-D warnings` and fmt clean). Open: `ship` from a linked worktree leaves the local branch and worktree; push race with the post-commit hook.
 
 - 2026-12-04 (owner, docs only): every automated workflow belongs here, not only git and gh ones; `actrepo` is a wrapper and an API over `actautoma`, with no workflow logic of its own. After a merge, this repository's verbs remove the branch, the worktree and the `origin` copy. Found on 2026-12-03/04: the `origin` copies of 9 merged branches of `dotfiles` and a branch with no pull request were left behind, because `actrepo worktree prune` removes local branches only, `actrepo clean` (which removes the `origin` copy) was refused by a permission check, and the installed `actautoma` has only `commit`, `ship` and `rename-*`. Missing verb recorded in `ROADMAP.md` (`clean`). Another session holds an unfinished `feat/discard-verb` worktree; it was not touched. Source: owner's message of 2026-12-04, `actautoma --help`, `git ls-remote --heads origin` on `dotfiles`.

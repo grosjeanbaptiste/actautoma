@@ -191,8 +191,39 @@ fn ship_verb(
     out: &mut dyn Write,
 ) -> Result<(), Error> {
     let options = ship_options(args)?;
+    let branch = runner
+        .run("git", &["rev-parse", "--abbrev-ref", "HEAD"], Some(cwd))
+        .map(|b| b.trim().to_owned())
+        .unwrap_or_default();
+    let primary = match crate::ship::checkout_kind(runner, cwd) {
+        crate::ship::Checkout::Linked(primary) => Some(primary),
+        _ => None,
+    };
     let outcome = crate::ship::ship(forge, runner, cwd, &options)?;
-    say(out, &describe_ship(&outcome))
+    say(out, &describe_ship(&outcome))?;
+    use crate::ship::Outcome;
+    if let (Outcome::Merged { .. } | Outcome::MergedStale { .. }, Some(primary)) =
+        (&outcome, primary)
+    {
+        // The worktree and its branch held only the shipped work: leave neither behind.
+        let base = forge.view_repo()?.default_branch;
+        match crate::clean::clean_branch(runner, &primary, &base, &branch) {
+            Ok(steps) => {
+                for step in steps {
+                    say(out, &describe_step(&step))?;
+                }
+            }
+            Err(e) => say(out, &format!("the clean-up of {branch} failed: {e}"))?,
+        }
+    }
+    Ok(())
+}
+
+fn describe_step(step: &crate::clean::Step) -> String {
+    match step {
+        crate::clean::Step::Removed { branch } => format!("removed {branch}"),
+        crate::clean::Step::Kept { branch, reason } => format!("kept {branch}: {reason}"),
+    }
 }
 
 pub(crate) fn describe_ship(outcome: &crate::ship::Outcome) -> String {
