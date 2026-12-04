@@ -126,6 +126,17 @@ fn clean_scoped(
     apply: bool,
     only: Option<&str>,
 ) -> Result<Vec<Step>, Error> {
+    // What another clone merged is only known after a fetch; a branch the remote deleted loses
+    // its tracking ref here.
+    git(runner, dir, &["fetch", "-q", "-p", "origin"])?;
+    let local_base = base;
+    // Merges happen on the remote: the local base may be behind.
+    let remote_base = format!("origin/{base}");
+    let base = if git(runner, dir, &["rev-parse", "--verify", "-q", &remote_base]).is_ok() {
+        remote_base.as_str()
+    } else {
+        base
+    };
     let top = PathBuf::from(git(runner, dir, &["rev-parse", "--show-toplevel"])?.trim());
     let trees = worktrees(runner, dir)?;
     let mut steps = Vec::new();
@@ -133,7 +144,7 @@ fn clean_scoped(
         steps.extend(backups(runner, dir, base, apply)?);
     }
     for b in classify(runner, dir, base)? {
-        if b.name.starts_with("origin/") || b.name.starts_with(BACKUP) {
+        if b.name == local_base || b.name.starts_with("origin/") || b.name.starts_with(BACKUP) {
             continue;
         }
         if only.is_some_and(|o| o != b.name) {
@@ -201,6 +212,62 @@ fn clean_scoped(
                     git(runner, dir, &["push", "origin", "--delete", &name])?;
                 }
             }
+        }
+        steps.push(Step::Removed { branch: name, tip });
+    }
+    if only.is_none() {
+        steps.extend(detached(runner, dir, base, &top, apply)?);
+    }
+    Ok(steps)
+}
+
+/// The linked worktrees on no branch, with the commit each stands on (the first block of git's
+/// listing is the main checkout: never a candidate).
+fn detached_trees(runner: &dyn Runner, dir: &Path) -> Result<Vec<(PathBuf, String)>, Error> {
+    let text = git(runner, dir, &["worktree", "list", "--porcelain"])?;
+    let mut found = Vec::new();
+    for block in text.split("\n\n").skip(1) {
+        let field = |key: &str| block.lines().find_map(|l| l.strip_prefix(key));
+        if block.lines().any(|l| l.starts_with("prunable"))
+            || !block.lines().any(|l| l == "detached")
+        {
+            continue;
+        }
+        if let (Some(path), Some(head)) = (field("worktree "), field("HEAD ")) {
+            found.push((PathBuf::from(path), head.to_owned()));
+        }
+    }
+    Ok(found)
+}
+
+/// Removes each clean detached worktree whose commit `base` already holds: what a merge leaves
+/// in the copy it ran from. One with changes, or with commits of its own, stays.
+fn detached(
+    runner: &dyn Runner,
+    dir: &Path,
+    base: &str,
+    top: &Path,
+    apply: bool,
+) -> Result<Vec<Step>, Error> {
+    let mut steps = Vec::new();
+    for (path, head) in detached_trees(runner, dir)? {
+        let name = path.to_string_lossy().into_owned();
+        if path == top || git(runner, dir, &["merge-base", "--is-ancestor", &head, base]).is_err() {
+            continue;
+        }
+        if !git(runner, &path, &["status", "--porcelain"])?
+            .trim()
+            .is_empty()
+        {
+            steps.push(Step::Kept {
+                branch: name,
+                reason: "its worktree has local changes".into(),
+            });
+            continue;
+        }
+        let tip = tip(runner, dir, &head);
+        if apply {
+            git(runner, dir, &["worktree", "remove", &name])?;
         }
         steps.push(Step::Removed { branch: name, tip });
     }

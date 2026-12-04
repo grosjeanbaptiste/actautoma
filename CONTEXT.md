@@ -9,6 +9,8 @@ tokens or personal identifiers here.
 
 ## Decisions
 
+- 2026-12-04 (branch `feat/clean-origin-base`): `clean` fetches (`fetch -p`), compares with `origin/BASE` (the local base may be behind), skips the local base branch, and removes clean detached worktrees contained in the base (never the main checkout); 5 new tests in `tests/clean.rs` seen red then green, suite and clippy `-D warnings` clean. This makes `clean` cover what `actrepo worktree prune` did, but for the binaries refresh.
+
 - 2026-12-04 (branch `feat/clean-prints-tips`): `clean::Step::Removed` carries `tip` (short sha) and `clean`, `ship` print `removed BRANCH TIP`; `tests/clean.rs` and `tests/clean_cli.rs` seen red then green, clippy `-D warnings` clean. API change: `actrepo` matches `Step::Removed { branch }` and must adapt when it bumps its pin.
 
 - 2026-12-04 (branch `fix/ship-push-race`): `ship` treats a push rejected with "cannot lock ref" (the post-commit hook pushing the same branch) as done when the remote already holds HEAD, else retries once; 4 tests in `tests/ship.rs` seen red then green, suite and clippy `-D warnings` clean. Still open: tip shas printed by `clean`, `actrepo clean`/`worktree prune` as aliases.

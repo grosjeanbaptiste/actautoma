@@ -399,3 +399,146 @@ fn clean_branch_touches_only_the_branch_it_is_given() {
     assert!(has_local(&dir, "feat/other"));
     assert!(has_remote(&dir, "feat/other"));
 }
+
+/// A branch with a worktree and one commit, pushed, then merged into `origin/main` by a peer
+/// clone: the local `main` stays behind.
+fn merged_elsewhere(dir: &Path, name: &str) -> PathBuf {
+    let wt = dir.join(".worktrees").join(name);
+    git(
+        dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            name,
+            wt.to_str().unwrap(),
+            "main",
+        ],
+    );
+    commit(
+        &wt,
+        &format!("{}.txt", name.replace('/', "-")),
+        "x\n",
+        "work",
+    );
+    git(&wt, &["push", "-q", "-u", "origin", name]);
+    let origin = git_out(dir, &["remote", "get-url", "origin"]);
+    let peer = dir.with_file_name(format!("peer-{}", name.replace('/', "-")));
+    git(dir, &["clone", "-q", origin.trim(), peer.to_str().unwrap()]);
+    git(
+        &peer,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "merge",
+            &format!("origin/{name}"),
+        ],
+    );
+    git(&peer, &["push", "-q", "origin", "main"]);
+    wt
+}
+
+#[test]
+fn a_branch_merged_on_origin_while_local_main_is_behind_is_cleaned() {
+    let dir = repo();
+    let wt = merged_elsewhere(&dir, "feat/elsewhere");
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(removed(&steps, "feat/elsewhere"), "{steps:?}");
+    assert!(!wt.exists());
+    assert!(!has_local(&dir, "feat/elsewhere"));
+    assert!(!has_remote(&dir, "feat/elsewhere"));
+}
+
+#[test]
+fn the_base_branch_itself_is_never_removed() {
+    let dir = repo();
+    merged_elsewhere(&dir, "feat/elsewhere");
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!removed(&steps, "main"), "{steps:?}");
+    assert!(has_local(&dir, "main"));
+}
+
+/// A linked worktree on a detached HEAD at `rev`.
+fn detached_at(dir: &Path, name: &str, rev: &str) -> PathBuf {
+    let wt = dir.join(".worktrees").join(name);
+    git(
+        dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            wt.to_str().unwrap(),
+            rev,
+        ],
+    );
+    wt
+}
+
+#[test]
+fn a_detached_worktree_contained_in_the_base_is_removed() {
+    let dir = repo();
+    let wt = detached_at(&dir, "scratch", "main");
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!wt.exists(), "{steps:?}");
+    assert!(steps
+        .iter()
+        .any(|s| matches!(s, Step::Removed { branch, .. } if branch.contains("scratch"))));
+}
+
+#[test]
+fn a_detached_worktree_with_changes_or_with_work_of_its_own_is_kept() {
+    let dir = repo();
+    let dirty = detached_at(&dir, "dirty", "main");
+    std::fs::write(dirty.join("mine.txt"), "m\n").unwrap();
+    let ahead = detached_at(&dir, "ahead", "main");
+    commit(&ahead, "own.txt", "o\n", "own");
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(dirty.exists());
+    assert!(ahead.exists());
+    assert!(steps
+        .iter()
+        .any(|s| matches!(s, Step::Kept { branch, .. } if branch.contains("dirty"))));
+}
+
+#[test]
+fn a_detached_main_checkout_is_never_removed() {
+    let dir = repo();
+    let linked = dir.join(".worktrees/other");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "other",
+            linked.to_str().unwrap(),
+            "main",
+        ],
+    );
+    git(&dir, &["checkout", "-q", "--detach"]);
+
+    let steps = clean(&ProcessRunner, &linked, "main", true).unwrap();
+
+    assert!(dir.exists(), "{steps:?}");
+    let main = dir.canonicalize().unwrap();
+    let main = main.to_string_lossy();
+    assert!(
+        !steps.iter().any(|s| match s {
+            Step::Removed { branch, .. } | Step::Kept { branch, .. } => *branch == *main,
+        }),
+        "the main checkout is not a candidate: {steps:?}"
+    );
+}

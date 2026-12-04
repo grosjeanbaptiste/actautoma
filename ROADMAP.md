@@ -8,13 +8,22 @@ implemented in `actautoma`, test first. `actrepo` is a wrapper and an API over
 it, with at most an alias per verb. A workflow that only `actrepo` has today is
 listed below as missing here, then moved.
 
-Done 2026-12-04: `actautoma clean [--base B] [--dir D] [--dry-run]` (`src/clean_cli.rs`, over `clean::clean`). Done 2026-12-04, `ship` run inside a linked worktree removes its own local branch and worktree after the merge (`clean::clean_branch`, only that branch). Done 2026-12-04: `ship` no longer fails when the post-commit hook pushes the same branch at the same moment ("cannot lock ref": done if the remote holds the commit, else one retry). `clean` prints the short tip sha of each branch it removes (`removed BRANCH TIP`). Still open: `actrepo clean` and `actrepo worktree prune` become aliases of this verb (actrepo must bump its `actautoma` pin first: `Step::Removed` gained a `tip` field). `actrepo clean` and `actrepo worktree prune` then become aliases. The verb: for every branch whose
-content `origin/main` already holds, with or without a pull request, remove the
-local branch, its worktree (clean ones only, a dirty one is kept and the file is
-named) and its `origin` copy; print each tip sha so `git reflog` can recover it.
-It replaces `actrepo clean` and `actrepo worktree prune`, which split this work
-(`prune` removes local branches only). A branch of another session with
-uncommitted work is never touched.
+Done 2026-12-04: `actautoma clean [--base B] [--dir D] [--dry-run]` (`src/clean_cli.rs`, over
+`clean::clean`). For every branch whose content `origin/BASE` already holds, with or without a
+pull request, it removes the local branch, its worktree (clean ones only, a dirty one is kept
+and named) and its `origin` copy, and prints `removed BRANCH TIP` so `git reflog` can recover
+it. It fetches first (`fetch -p`) and compares with `origin/BASE`, so a merge made elsewhere is
+seen; it also removes clean detached worktrees whose commit the base holds (what a merge
+leaves in the copy it ran from). A branch of another session with uncommitted work is never
+touched.
+
+Done 2026-12-04: `ship` run inside a linked worktree removes its own local branch and worktree
+after the merge (`clean::clean_branch`, only that branch), and no longer fails when the
+post-commit hook pushes the same branch at the same moment ("cannot lock ref": done if the
+remote holds the commit, else one retry). `actrepo clean` is an alias of `clean`.
+
+Still open: `actrepo worktree prune` and its use in `actrepo pr` become calls of `clean` (prune
+also refreshes the installed binaries after a removal, which stays in `actrepo`).
 
 ## Directive (owner, 2026-11-23): `actrepo` and `actautoma` handle every git and gh workflow
 
