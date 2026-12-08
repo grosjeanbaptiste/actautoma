@@ -20,3 +20,4 @@
 
 # Build output (Rust: cargo; also Maven)
 target/
+/.worktrees/

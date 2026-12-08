@@ -9,6 +9,8 @@ tokens or personal identifiers here.
 
 ## Decisions
 
+- 2026-12-08 (branch `fix/commit-staged-deletion`): `commit` no longer passes a deletion already staged (`D  path`, after `git rm`) to `git add`, which refused it ("pathspec did not match"); `git commit -- path` still records it. 3 tests in `src/commit.rs` (2 seen red then green), suite 212+ pass, clippy `-D warnings` and fmt clean. `/.worktrees/` added to `.gitignore`.
+
 - 2026-12-04 (branch `feat/clean-origin-base`): `clean` fetches (`fetch -p`), compares with `origin/BASE` (the local base may be behind), skips the local base branch, and removes clean detached worktrees contained in the base (never the main checkout); 5 new tests in `tests/clean.rs` seen red then green, suite and clippy `-D warnings` clean. This makes `clean` cover what `actrepo worktree prune` did, but for the binaries refresh.
 
 - 2026-12-04 (branch `feat/clean-prints-tips`): `clean::Step::Removed` carries `tip` (short sha) and `clean`, `ship` print `removed BRANCH TIP`; `tests/clean.rs` and `tests/clean_cli.rs` seen red then green, clippy `-D warnings` clean. API change: `actrepo` matches `Step::Removed { branch }` and must adapt when it bumps its pin.
