@@ -8,6 +8,7 @@
 use crate::forge::{Error, Forge, Runner};
 use crate::pin_bump::bump;
 use crate::pin_plan::{plan, Consumer};
+use crate::pin_release::Release;
 use std::path::Path;
 use std::time::Duration;
 
@@ -50,12 +51,19 @@ pub enum Outcome {
 
 type Pins = Vec<(String, String)>;
 
-/// The (package, rev) pairs of `known` that `consumer` pins at another revision.
-fn pins_for(consumer: &Consumer, known: &Pins) -> Result<Pins, Error> {
+/// The releases known so far: the dependency, then each consumer merged that others pin.
+type Known = Vec<(String, Release)>;
+
+/// The (package, value) pairs of `known` that `consumer` pins at another value: a commit for a
+/// pin by commit, a tag for a pin by tag.
+fn pins_for(consumer: &Consumer, known: &Known) -> Result<Pins, Error> {
     let mut pins = Vec::new();
-    for (dep, rev) in known {
-        if consumer.pinned_rev(dep)?.is_some_and(|old| old != *rev) {
-            pins.push((dep.clone(), rev.clone()));
+    for (dep, release) in known {
+        let Some(old) = consumer.pinned_rev(dep)? else {
+            continue;
+        };
+        if let Some(new) = consumer.wanted(dep, release)?.filter(|new| *new != old) {
+            pins.push((dep.clone(), new));
         }
     }
     Ok(pins)
@@ -83,7 +91,7 @@ fn learn_head(
     all: &[Consumer],
     consumer: &Consumer,
     outcome: &Outcome,
-    known: &mut Pins,
+    known: &mut Known,
 ) -> Result<Option<Outcome>, Error> {
     if !matches!(
         outcome,
@@ -103,7 +111,7 @@ fn learn_head(
         .and_then(|_| runner.run("git", &["rev-parse", "origin/main"], Some(&consumer.dir)));
     Ok(match head {
         Ok(rev) => {
-            known.push((consumer.package().to_string(), rev.trim().to_string()));
+            known.push((consumer.package().to_string(), Release::from(rev.trim())));
             None
         }
         Err(e) => Some(Outcome::Failed {
@@ -113,24 +121,25 @@ fn learn_head(
     })
 }
 
-/// Bumps `dep` to `rev` in every consumer under `root`; the result lists each consumer reached,
+/// Bumps `dep` to `release` in every consumer under `root`; the result lists each consumer reached,
 /// ending with the failed one when a step fails.
 ///
 /// `forge_for` gives the forge of a consumer's worktree.
 ///
 /// # Errors
-/// When the plan cannot be made (bad `rev`, unreadable `root` or manifest, a cycle). Nothing runs
+/// When the plan cannot be made (a consumer wanting an unknown half of `release`, unreadable `root` or manifest, a cycle). Nothing runs
 /// in that case.
 pub fn propagate<F: Forge>(
     runner: &impl Runner,
     forge_for: &dyn Fn(&Path) -> F,
     root: &Path,
     dep: &str,
-    rev: &str,
+    release: impl Into<Release>,
     options: &Options,
 ) -> Result<Vec<(String, Outcome)>, Error> {
-    let consumers = plan(root, dep, rev)?;
-    let mut known: Pins = vec![(dep.to_string(), rev.to_string())];
+    let release = release.into();
+    let consumers = plan(root, dep, &release)?;
+    let mut known: Known = vec![(dep.to_string(), release)];
     let mut done: Vec<(String, Outcome)> = Vec::new();
     for (i, consumer) in consumers.iter().enumerate() {
         let pins = pins_for(consumer, &known)?;

@@ -14,9 +14,11 @@ fn line_of<'a>(toml: &'a str, dep: &str) -> Option<&'a str> {
 }
 
 /// How a git dependency is pinned.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// `rev = "<hash>"`.
     Rev,
+    /// `tag = "<name>"`.
     Tag,
 }
 
@@ -93,4 +95,17 @@ fn is_tag_name(value: &str) -> bool {
 #[must_use]
 pub fn is_full_hash(rev: &str) -> bool {
     rev.len() == 40 && rev.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// How `dep` is pinned; `None` when it is not a git dependency here.
+///
+/// # Errors
+/// When `dep` is a git dependency with neither `rev` nor `tag`.
+pub fn pin_kind(toml: &str, dep: &str) -> Result<Option<Kind>, Error> {
+    let Some(line) = line_of(toml, dep) else {
+        return Ok(None);
+    };
+    pin_span(line)
+        .map(|(kind, _, _)| Some(kind))
+        .ok_or_else(|| unpinned(dep))
 }

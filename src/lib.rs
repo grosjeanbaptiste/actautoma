@@ -22,6 +22,7 @@ pub mod pin_manifest;
 pub mod pin_plan;
 pub mod pin_propagate;
 pub mod pin_propagate_cli;
+pub mod pin_release;
 pub mod process;
 pub mod pulls;
 pub mod realign_fs;
