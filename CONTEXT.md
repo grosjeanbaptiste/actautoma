@@ -1,4 +1,4 @@
-# actautoma — state as of 2026-12-02
+# actautoma — state as of 2026-12-08
 
 The verified, current state of this project. Every session reads this file
 first and updates it after any act that changes the state (a send, a merge,
@@ -67,6 +67,7 @@ tokens or personal identifiers here.
 
 ## Current state
 
+- 2026-12-08 (branch `fix/pin-tag-and-rev`): `pin-propagate` handles consumers pinned by commit and by tag in one run. `src/pin_release.rs`: a `Release` (commit and tag, either known) and the value each pin wants; `pin_plan::kinds` says which kinds the consumers use; the CLI reads the missing half from `ROOT/DEP` only when a consumer needs it (`git rev-parse <tag>^{commit}`, `git tag --points-at <hash> --sort=-v:refname`). Before: `--rev v0.7.0` failed on actserve (pinned by commit), `--rev <hash>` on actinstall (pinned by tag). Proof: red seen (compile: module missing), 7 new tests, clippy `--all-targets --all-features -D warnings`, fmt, `cargo test` green.
 - `pulls` module (2026-11-23, branch `feat/pulls-port`): additive `Pulls` port (`pr_state`, `list_prs`, `retarget_pr`, `close_pr`) implemented for `Gh<R>`; 9 tests in `tests/pulls.rs` (red `test(red)` then `feat(green)` commits), clippy `-D warnings` and fmt clean. First verb set of the owner's directive that actrepo/actautoma handle every git/gh workflow (see `ROADMAP.md`); actrepo bumps its pin next to expose `pr view|list|retarget|close`.
 - `Forge::rename_repo` (`Gh` only; `Glab` is `Unsupported`) and the `realign` / `realign_fs` modules exist on branch `feat/realign-after-rename`, not committed: 79 unit tests and the README doctests pass, clippy `-D warnings` clean (run 2026-11-11).
 - `rename` module and the `actautoma rename-repo` binary (smoke-tested in a temp repo, `--local-only`); `dotfiles project rename` (`~/Source/dotfiles/scripts/project-rename.sh`, 8 bats tests) calls it with this machine's roots. Both uncommitted. Not yet run on a real GitHub rename; the binary is not yet installed on PATH (`dotfiles project install actautoma` needs a committed tree).
