@@ -64,6 +64,21 @@ fn git(runner: &dyn Runner, dir: &Path, head: &[&str], paths: &[String]) -> Resu
     runner.run(GIT, &args, Some(dir))
 }
 
+/// The `paths` that `git add` accepts: a deletion already staged (`D  path` in
+/// `git status --porcelain`) is gone from both the index and the disk, so
+/// `git add` refuses it; `git commit -- path` still records it.
+fn not_staged_deletions(status: &str, paths: &[String]) -> Vec<String> {
+    let staged: Vec<&str> = status
+        .lines()
+        .filter_map(|line| line.strip_prefix("D  "))
+        .collect();
+    paths
+        .iter()
+        .filter(|p| !staged.contains(&p.as_str()))
+        .cloned()
+        .collect()
+}
+
 /// Commits exactly `paths` with `message`; the short sha, or `None` when they hold no change.
 pub fn commit(
     runner: &dyn Runner,
@@ -80,7 +95,10 @@ pub fn commit(
     if changed.trim().is_empty() {
         return Ok(None);
     }
-    git(runner, dir, &["add", PATH_SEPARATOR], paths)?;
+    let to_add = not_staged_deletions(&changed, paths);
+    if !to_add.is_empty() {
+        git(runner, dir, &["add", PATH_SEPARATOR], &to_add)?;
+    }
     git(
         runner,
         dir,
@@ -223,6 +241,48 @@ mod tests {
             .0
             .unwrap();
         assert_eq!(fake.call(0).2, Some(Path::new("/repo/sub").to_path_buf()));
+    }
+
+    #[test]
+    fn a_staged_deletion_is_not_added_again_but_is_committed() {
+        // `git add -- gone` fails ("pathspec did not match") once `git rm` staged it.
+        let fake = Fake::answering(vec![
+            Ok("D  gone\n M kept\n".into()),
+            Ok(String::new()),
+            Ok(String::new()),
+            Ok("abc\n".into()),
+        ]);
+        go(&["--path", "gone", "--path", "kept", "-m", "m"], &fake)
+            .0
+            .unwrap();
+        assert_eq!(fake.call(1).1, ["add", "--", "kept"]);
+        assert_eq!(fake.call(2).1, ["commit", "-m", "m", "--", "gone", "kept"]);
+    }
+
+    #[test]
+    fn only_staged_deletions_skip_the_add() {
+        let fake = Fake::answering(vec![
+            Ok("D  gone\n".into()),
+            Ok(String::new()),
+            Ok("abc\n".into()),
+        ]);
+        let (r, out) = go(&["--path", "gone", "-m", "m"], &fake);
+        r.unwrap();
+        assert_eq!(out.trim(), "committed abc");
+        assert_eq!(fake.call(1).1, ["commit", "-m", "m", "--", "gone"]);
+        assert_eq!(fake.calls_len(), 3);
+    }
+
+    #[test]
+    fn an_unstaged_deletion_is_still_added() {
+        let fake = Fake::answering(vec![
+            Ok(" D gone\n".into()),
+            Ok(String::new()),
+            Ok(String::new()),
+            Ok("abc\n".into()),
+        ]);
+        go(&["--path", "gone", "-m", "m"], &fake).0.unwrap();
+        assert_eq!(fake.call(1).1, ["add", "--", "gone"]);
     }
 
     #[test]
