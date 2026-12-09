@@ -9,20 +9,44 @@ states what exists today and grows with the API.
 - [How it works](#how-it-works)
 - [Install](#install)
 - [API](#api)
+  - [Command line](#command-line)
+  - [Landing a branch](#landing-a-branch)
+  - [Shipping a branch](#shipping-a-branch)
+  - [Renaming a file](#renaming-a-file)
+  - [Committing paths](#committing-paths)
+  - [Catching a branch up](#catching-a-branch-up)
+  - [Cleaning merged branches](#cleaning-merged-branches)
+  - [Versioning a release](#versioning-a-release)
+  - [Moving a folder](#moving-a-folder)
+  - [Library](#library)
+  - [Realign after a rename](#realign-after-a-rename)
+  - [Limits](#limits)
 - [Develop](#develop)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    callers["appelants (binaire rename-repo, autres crates)"] --> lib["actautoma"]
-    lib --> gh["adaptateur gh"]
-    gh --> cli["gh (GitHub)"]
+    callers["callers: actautoma binary, actrepo, other crates"] --> dispatch["cli::dispatch"]
+    dispatch --> flow["land, ship, catch-up, commit, clean"]
+    dispatch --> renames["rename-repo, rename-family, rename-file, move"]
+    dispatch --> pins["pin-propagate"]
+    dispatch --> version["version: bump + version_file"]
+    flow --> git["git"]
+    flow --> forge["Forge port"]
+    pins --> forge
+    renames --> forge
+    renames --> actpath["actpath (path rewrites)"]
+    version --> git
+    version --> manifest["pubspec.yaml / Cargo.toml"]
+    forge --> gh["gh adapter: GitHub"]
+    forge --> glab["glab adapter: GitLab"]
+    flow --> actinstall["actinstall update (after a merge)"]
 ```
 
 ## Install
 
-Needs Rust (`rustup`). `actautoma` is a library with one small binary (`rename-repo`, below).
+Needs Rust (`rustup`). `actautoma` is a library with one binary, `actautoma`, whose verbs are below.
 On this machine: `dotfiles project install actautoma`. Add the library to another crate:
 
 ```text
