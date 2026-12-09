@@ -108,6 +108,14 @@ actautoma clean [--base BRANCH] [--dir DIR] [--dry-run]
 
 For each branch the base (default `main`) already holds, removes the local branch, its worktree and its `origin` copy, and prints `removed BRANCH TIP`. A branch never pushed, checked out in the main checkout, or with a dirty worktree is kept and printed as `kept BRANCH: reason`. `--dry-run` prints `would remove BRANCH` and deletes nothing. `ship` run inside a linked worktree does the same for its own branch once merged, and prints `removed BRANCH`. `backup/*` branches that hold nothing more than the base go too.
 
+### Versioning a release
+
+```text
+actautoma version [--file MANIFEST] [--dry-run]
+```
+
+Moves the version a manifest declares (`pubspec.yaml`, or `Cargo.toml` under `[package]`; without `--file`, whichever of the two the current folder holds, `pubspec.yaml` first) by the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) made since that version was set: a breaking change (`type!:` or a `BREAKING CHANGE:` footer) moves the major part (the minor one before 1.0.0), `feat` the minor part, `fix` and `perf` the patch part; anything else leaves it. "Since it was set" is the newest commit whose manifest declares the committed version name while its parent's does not, so a new build number (`1.4.0+3508` to `+3509`) does not start a release, and no tag is needed. The version moves from the committed one: a second run before the commit writes the same. A build number is kept. Prints `FILE: OLD -> NEW`; writes the manifest only, never commits or tags. `--dry-run` writes nothing. A version that is not `MAJOR.MINOR.PATCH` (a pre-release such as `1.0.0-beta.1`) is refused.
+
 ### Moving a folder
 
 ```text

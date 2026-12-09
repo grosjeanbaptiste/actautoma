@@ -2,6 +2,7 @@
 
 pub mod binary;
 pub mod branches;
+pub mod bump;
 pub mod catch_up;
 pub mod clean;
 pub mod clean_cli;
@@ -31,6 +32,8 @@ pub mod rename;
 pub mod rename_file;
 pub mod ship;
 pub mod ship_ci;
+pub mod version_cli;
+pub mod version_file;
 pub mod worktree_links;
 
 /// Moved to `actpath` (ADR 0001); re-exported so existing `actautoma::realign` users keep working.
