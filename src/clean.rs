@@ -194,12 +194,10 @@ fn clean_scoped(
             if let Some(p) = tree {
                 git(runner, dir, &["worktree", "remove", &p.to_string_lossy()])?;
             }
-            // `-d` refuses a branch git cannot see as merged; superseded is the proof here.
-            git(
-                runner,
-                dir,
-                &["branch", if identical { "-D" } else { "-d" }, &name],
-            )?;
+            // Both classes are proven against `origin/<base>` above: merged holds no commit
+            // it lacks, superseded changes nothing. `-d` would judge against HEAD or a
+            // tracking ref the platform deleted at merge, and refuse a merged branch.
+            git(runner, dir, &["branch", "-D", &name])?;
             let on_remote = format!("refs/remotes/origin/{name}");
             if git(runner, dir, &["rev-parse", "--verify", "-q", &on_remote]).is_ok() {
                 // The platform may have deleted the branch at merge: only the local tracking

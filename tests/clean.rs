@@ -542,3 +542,55 @@ fn a_detached_main_checkout_is_never_removed() {
         "the main checkout is not a candidate: {steps:?}"
     );
 }
+
+#[test]
+fn a_branch_merged_only_on_the_remote_and_deleted_there_is_removed() {
+    let dir = repo();
+    let wt = dir.join(".worktrees").join("feat-remote");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat/remote",
+            wt.to_str().unwrap(),
+            "main",
+        ],
+    );
+    commit(&wt, "remote.txt", "x\n", "work");
+    git(&wt, &["push", "-q", "-u", "origin", "feat/remote"]);
+    // The platform merges with a merge commit and deletes the branch; this clone's `main` and
+    // HEAD never see the merge, so `git branch -d` would call the branch unmerged.
+    let other = dir.parent().unwrap().join("other");
+    let origin = dir.parent().unwrap().join("origin.git");
+    git(
+        dir.parent().unwrap(),
+        &[
+            "clone",
+            "-q",
+            origin.to_str().unwrap(),
+            other.to_str().unwrap(),
+        ],
+    );
+    git(
+        &other,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "merge",
+            "origin/feat/remote",
+        ],
+    );
+    git(&other, &["push", "-q", "origin", "main"]);
+    git(&origin, &["branch", "-q", "-D", "feat/remote"]);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(!wt.exists(), "worktree still there");
+    assert!(!has_local(&dir, "feat/remote"));
+    assert!(removed(&steps, "feat/remote"));
+}
