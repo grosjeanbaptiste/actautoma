@@ -172,12 +172,26 @@ fn clean_scoped(
             steps.push(keep("never pushed: cannot tell merged from just cut"));
             continue;
         }
+        // Pushed right after being cut, it holds no commit yet and the base contains it: that is
+        // fresh work, not merged work.
+        let at_base_tip = git(runner, dir, &["rev-parse", &name])
+            .is_ok_and(|t| git(runner, dir, &["rev-parse", base]).is_ok_and(|b| b == t));
+        if at_base_tip {
+            steps.push(keep("still at the tip of the base: just cut"));
+            continue;
+        }
         let tree = trees
             .iter()
             .find(|(_, branch)| *branch == name)
             .map(|(p, _)| p);
         if tree.is_some_and(|p| *p == top) {
             steps.push(keep("checked out in the main checkout"));
+            continue;
+        }
+        if tree.is_some_and(|p| !p.exists()) {
+            steps.push(keep(
+                "its worktree folder is gone: `git worktree prune` first",
+            ));
             continue;
         }
         if let Some(p) = tree {
