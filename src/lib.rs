@@ -8,6 +8,7 @@ pub mod clean;
 pub mod clean_cli;
 pub mod cli;
 pub mod commit;
+pub mod discard;
 pub mod family;
 pub mod forge;
 pub mod gh;
