@@ -6,7 +6,8 @@
 
 use crate::binary::package_name;
 use crate::forge::Error;
-use crate::pin_manifest::{rev_of, with_rev};
+use crate::pin_manifest::{pin_kind, rev_of, with_rev, Kind};
+use crate::pin_release::Release;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,14 +39,24 @@ impl Consumer {
     pub fn pinned_rev(&self, dep: &str) -> Result<Option<String>, Error> {
         rev_of(&self.manifest, dep).map_err(|e| Error::Run(format!("{}: {e}", self.name)))
     }
+
+    /// What this repository must pin of `dep` for `release`; `None` when it does not pin it.
+    ///
+    /// # Errors
+    /// When its kind of pin wants the half of `release` that is unknown.
+    pub fn wanted(&self, dep: &str, release: &Release) -> Result<Option<String>, Error> {
+        release
+            .wanted(&self.manifest, dep)
+            .map_err(|e| Error::Run(format!("{}: {e}", self.name)))
+    }
 }
 
 fn io(path: &Path, what: &str, e: &std::io::Error) -> Error {
     Error::Run(format!("{what} {}: {e}", path.display()))
 }
 
-/// The consumers of `dep` under `root`, with their manifests read.
-fn consumers(root: &Path, dep: &str, rev: &str) -> Result<Vec<Consumer>, Error> {
+/// The Rust repositories directly under `root`: folder name, folder and `Cargo.toml` text.
+fn repositories(root: &Path) -> Result<Vec<(String, PathBuf, String)>, Error> {
     let mut dirs = Vec::new();
     for entry in fs::read_dir(root).map_err(|e| io(root, "read", &e))? {
         let path = entry.map_err(|e| io(root, "read", &e))?.path();
@@ -70,19 +81,47 @@ fn consumers(root: &Path, dep: &str, rev: &str) -> Result<Vec<Consumer>, Error> 
             continue; // off limits: no edit, commit or pull request in an emvi repository
         }
         let manifest = fs::read_to_string(&file).map_err(|e| io(&file, "read", &e))?;
-        let old = rev_of(&manifest, dep).map_err(|e| Error::Run(format!("{name}: {e}")))?;
-        if let Some(old_rev) = old {
-            // A pin by hash wants a hash, a pin by tag a tag: `with_rev` says which.
-            with_rev(&manifest, dep, rev).map_err(|e| Error::Run(format!("{name}: {e}")))?;
-            found.push(Consumer {
-                up_to_date: old_rev == rev,
-                package: package_name(&manifest).unwrap_or_else(|| name.clone()),
-                name,
-                dir,
-                old_rev,
-                manifest,
-            });
+        found.push((name, dir, manifest));
+    }
+    Ok(found)
+}
+
+/// Whether some repository under `root` pins `dep` by commit, and whether some pins it by tag.
+///
+/// # Errors
+/// When `root` or a manifest cannot be read, or a git dependency `dep` has no pin.
+pub fn kinds(root: &Path, dep: &str) -> Result<(bool, bool), Error> {
+    let (mut by_rev, mut by_tag) = (false, false);
+    for (name, _, manifest) in repositories(root)? {
+        match pin_kind(&manifest, dep).map_err(|e| Error::Run(format!("{name}: {e}")))? {
+            Some(Kind::Rev) => by_rev = true,
+            Some(Kind::Tag) => by_tag = true,
+            None => {}
         }
+    }
+    Ok((by_rev, by_tag))
+}
+
+/// The consumers of `dep` under `root`, with their manifests read.
+fn consumers(root: &Path, dep: &str, release: &Release) -> Result<Vec<Consumer>, Error> {
+    let mut found = Vec::new();
+    for (name, dir, manifest) in repositories(root)? {
+        let old = rev_of(&manifest, dep).map_err(|e| Error::Run(format!("{name}: {e}")))?;
+        let Some(old_rev) = old else { continue };
+        // A pin by hash wants the commit, a pin by tag the tag; `with_rev` checks the value.
+        let wanted = release
+            .wanted(&manifest, dep)
+            .map_err(|e| Error::Run(format!("{name}: {e}")))?
+            .unwrap_or_default();
+        with_rev(&manifest, dep, &wanted).map_err(|e| Error::Run(format!("{name}: {e}")))?;
+        found.push(Consumer {
+            up_to_date: old_rev == wanted,
+            package: package_name(&manifest).unwrap_or_else(|| name.clone()),
+            name,
+            dir,
+            old_rev,
+            manifest,
+        });
     }
     Ok(found)
 }
@@ -98,10 +137,10 @@ fn pins(c: &Consumer, other: &Consumer) -> Result<bool, Error> {
 /// The consumers of `dep` under `root`, ordered so that each follows those it pins.
 ///
 /// # Errors
-/// When `rev` is not a full hash, `root` or a manifest cannot be read, a git dependency has no
+/// When a consumer wants the unknown half of `release`, `root` or a manifest cannot be read, a git dependency has no
 /// `rev`, or the consumers pin each other in a cycle.
-pub fn plan(root: &Path, dep: &str, rev: &str) -> Result<Vec<Consumer>, Error> {
-    let mut left = consumers(root, dep, rev)?;
+pub fn plan(root: &Path, dep: &str, release: impl Into<Release>) -> Result<Vec<Consumer>, Error> {
+    let mut left = consumers(root, dep, &release.into())?;
     let mut ordered = Vec::with_capacity(left.len());
     while !left.is_empty() {
         let mut ready = None;

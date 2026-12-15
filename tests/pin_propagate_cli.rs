@@ -307,3 +307,86 @@ fn a_merged_consumer_with_a_stale_checkout_says_so_in_its_line() {
         "x: merged https://example.test/pull/7; local checkout not advanced: on feat/a, not main"
     );
 }
+
+/// A consumer that pins `actit` by tag.
+fn tagged_repo(root: &Path, folder: &str, tag: &str) {
+    let dir = root.join(folder);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("Cargo.toml"),
+        format!("[package]\nname = \"{folder}\"\nversion = \"0.1.0\"\n\n[dependencies]\nactit = {{ git = \"https://github.com/o/actit\", tag = \"{tag}\" }}\n"),
+    )
+    .unwrap();
+}
+
+fn dry(root: &Path, rev: &str, t: &Tools) -> (Result<(), Error>, String) {
+    let root_s = root.to_str().unwrap().to_owned();
+    run(
+        root,
+        &[
+            "pin-propagate",
+            "actit",
+            "--rev",
+            rev,
+            "--root",
+            &root_s,
+            "--dry-run",
+        ],
+        t,
+    )
+}
+
+#[test]
+fn a_tag_is_resolved_to_its_commit_for_the_consumers_pinned_by_commit() {
+    let root = root();
+    repo(&root, "actrepo", OLD);
+    tagged_repo(&root, "actinstall", "v0.4.0");
+    let t = tools(vec![Ok(String::new()), Ok(format!("{NEW}\n"))]);
+    let (result, out) = dry(&root, "v0.7.0", &t);
+    result.unwrap();
+    let ran = t.ran.borrow();
+    let dep_dir = Some(root.join("actit"));
+    assert_eq!(ran[0], ("git fetch origin".to_string(), dep_dir.clone()));
+    assert_eq!(
+        ran[1],
+        ("git rev-parse v0.7.0^{commit}".to_string(), dep_dir)
+    );
+    assert!(out.contains("actrepo: planned"), "{out}");
+    assert!(out.contains("actinstall: planned"), "{out}");
+}
+
+#[test]
+fn a_commit_is_given_its_newest_tag_for_the_consumers_pinned_by_tag() {
+    let root = root();
+    repo(&root, "actrepo", OLD);
+    tagged_repo(&root, "actinstall", "v0.7.0");
+    let t = tools(vec![Ok(String::new()), Ok("v0.7.0\nv0.6.9\n".into())]);
+    let (result, out) = dry(&root, NEW, &t);
+    result.unwrap();
+    let ran = t.ran.borrow();
+    let dep_dir = Some(root.join("actit"));
+    assert_eq!(ran[0], ("git fetch origin".to_string(), dep_dir.clone()));
+    assert_eq!(
+        ran[1],
+        (
+            format!("git tag --points-at {NEW} --sort=-v:refname"),
+            dep_dir
+        )
+    );
+    assert!(out.contains("actrepo: planned"), "{out}");
+    assert!(out.contains("actinstall: up to date"), "{out}");
+}
+
+#[test]
+fn a_tag_pinned_consumer_and_a_commit_with_no_tag_fail_before_anything_runs() {
+    let root = root();
+    tagged_repo(&root, "actinstall", "v0.4.0");
+    let t = tools(vec![Ok(String::new()), Ok(String::new())]);
+    let (result, out) = dry(&root, NEW, &t);
+    let e = result.unwrap_err().to_string();
+    assert!(
+        e.contains("actinstall") && e.contains("pinned by tag"),
+        "{e}"
+    );
+    assert!(out.is_empty(), "{out}");
+}

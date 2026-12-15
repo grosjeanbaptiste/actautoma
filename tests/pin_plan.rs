@@ -256,3 +256,53 @@ fn a_tag_given_to_a_consumer_pinned_by_hash_is_refused_naming_it() {
 
     assert!(e.contains("actrepo") && e.contains("40"), "{e}");
 }
+
+#[test]
+fn consumers_pinned_by_tag_and_by_commit_are_planned_together_from_one_release() {
+    use actautoma::pin_release::Release;
+    let r = root();
+    repo(&r, "actparc", "actparc", &[("actconf", OLD)]);
+    fs::write(
+        r.join("actinstall.toml"),
+        "", // a file, not a repository: skipped
+    )
+    .unwrap();
+    let dir = r.join("actinstall");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"actinstall\"\n\n[dependencies]\nactconf = { git = \"u\", tag = \"v0.4.0\" }\n",
+    )
+    .unwrap();
+    let release = Release {
+        hash: Some(NEW.into()),
+        tag: Some("v0.7.0".into()),
+    };
+
+    let found = plan(&r, "actconf", &release).unwrap();
+
+    assert_eq!(names(&found), ["actinstall", "actparc"]);
+    assert!(found.iter().all(|c| !c.up_to_date));
+    assert_eq!(
+        found[0].pinned_rev("actconf").unwrap(),
+        Some("v0.4.0".into())
+    );
+}
+
+#[test]
+fn a_tag_pin_already_on_the_release_tag_is_up_to_date() {
+    use actautoma::pin_release::Release;
+    let r = root();
+    let dir = r.join("actinstall");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"actinstall\"\n\n[dependencies]\nactconf = { git = \"u\", tag = \"v0.7.0\" }\n",
+    )
+    .unwrap();
+    let release = Release {
+        hash: Some(NEW.into()),
+        tag: Some("v0.7.0".into()),
+    };
+    assert!(plan(&r, "actconf", &release).unwrap()[0].up_to_date);
+}

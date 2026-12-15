@@ -1,4 +1,4 @@
-# actautoma — state as of 2026-12-02
+# actautoma — state as of 2026-12-11
 
 The verified, current state of this project. Every session reads this file
 first and updates it after any act that changes the state (a send, a merge,
@@ -8,6 +8,11 @@ re-checked; anything not yet verified is marked "unverified". No secrets,
 tokens or personal identifiers here.
 
 ## Decisions
+
+- 2026-12-11 (PR #92, merged, ROADMAP only): a `git push` whose pre-push gate waits in the queue loses its SSH connection (GitHub closed it after 224 min of queue wait on dotfiles `feat/volumes-status-actparc`; the gate went green, the push exited 141). Wanted verb in the ROADMAP table: `actautoma push --branch B` runs the keyed gate before opening the connection.
+- 2026-12-09 (branch `feat/version-verb`): `actautoma version [--file MANIFEST] [--dry-run]` moves the version of a `pubspec.yaml` or `Cargo.toml` by the Conventional Commits made since that version name was set (newest commit declaring it whose parent does not; a build-number change does not count), no tag needed, build number kept, no commit or tag. First port of the owner's directive of 2026-12-09 (no `make`, every Makefile target and project script becomes generic Rust in the OpenActe tools): it replaces melos_apps' `make version_acteble` (`melos version --scope=acteble ...`). `src/bump.rs` (Conventional Commits to a semver bump, 18 tests), `src/version_file.rs` (manifest read/rewrite, 11 tests), `src/version_cli.rs` with 12 real-git tests in `tests/version_cli.rs`; all 41 seen red (`not yet implemented`) then green, plus a `1.+2.3` case seen red against `u64::parse`. Suite green, clippy `-D warnings` and fmt clean; `cargo mutants -f` on the three files: 63 mutants, 58 caught, 5 unviable, 0 missed. Next: melos_apps `version_acteble` calls this verb instead of melos.
+
+- 2026-12-08 (branch `fix/commit-staged-deletion`): `commit` no longer passes a deletion already staged (`D  path`, after `git rm`) to `git add`, which refused it ("pathspec did not match"); `git commit -- path` still records it. 3 tests in `src/commit.rs` (2 seen red then green), suite 212+ pass, clippy `-D warnings` and fmt clean. `/.worktrees/` added to `.gitignore`.
 
 - 2026-12-04 (branch `feat/clean-origin-base`): `clean` fetches (`fetch -p`), compares with `origin/BASE` (the local base may be behind), skips the local base branch, and removes clean detached worktrees contained in the base (never the main checkout); 5 new tests in `tests/clean.rs` seen red then green, suite and clippy `-D warnings` clean. This makes `clean` cover what `actrepo worktree prune` did, but for the binaries refresh.
 
@@ -67,6 +72,7 @@ tokens or personal identifiers here.
 
 ## Current state
 
+- 2026-12-08 (branch `fix/pin-tag-and-rev`): `pin-propagate` handles consumers pinned by commit and by tag in one run. `src/pin_release.rs`: a `Release` (commit and tag, either known) and the value each pin wants; `pin_plan::kinds` says which kinds the consumers use; the CLI reads the missing half from `ROOT/DEP` only when a consumer needs it (`git rev-parse <tag>^{commit}`, `git tag --points-at <hash> --sort=-v:refname`). Before: `--rev v0.7.0` failed on actserve (pinned by commit), `--rev <hash>` on actinstall (pinned by tag). Proof: red seen (compile: module missing), 7 new tests, clippy `--all-targets --all-features -D warnings`, fmt, `cargo test` green.
 - `pulls` module (2026-11-23, branch `feat/pulls-port`): additive `Pulls` port (`pr_state`, `list_prs`, `retarget_pr`, `close_pr`) implemented for `Gh<R>`; 9 tests in `tests/pulls.rs` (red `test(red)` then `feat(green)` commits), clippy `-D warnings` and fmt clean. First verb set of the owner's directive that actrepo/actautoma handle every git/gh workflow (see `ROADMAP.md`); actrepo bumps its pin next to expose `pr view|list|retarget|close`.
 - `Forge::rename_repo` (`Gh` only; `Glab` is `Unsupported`) and the `realign` / `realign_fs` modules exist on branch `feat/realign-after-rename`, not committed: 79 unit tests and the README doctests pass, clippy `-D warnings` clean (run 2026-11-11).
 - `rename` module and the `actautoma rename-repo` binary (smoke-tested in a temp repo, `--local-only`); `dotfiles project rename` (`~/Source/dotfiles/scripts/project-rename.sh`, 8 bats tests) calls it with this machine's roots. Both uncommitted. Not yet run on a real GitHub rename; the binary is not yet installed on PATH (`dotfiles project install actautoma` needs a committed tree).

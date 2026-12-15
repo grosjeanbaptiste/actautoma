@@ -3,7 +3,9 @@
 
 use crate::forge::{Error, Runner};
 use crate::gh::Gh;
+use crate::pin_plan::kinds;
 use crate::pin_propagate::{propagate, Options, Outcome};
+use crate::pin_release::Release;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -17,6 +19,62 @@ pub(crate) const DEFAULT_CI_WAIT_SECS: u64 = 900;
 
 fn usage() -> Error {
     Error::Run(USAGE.to_string())
+}
+
+/// The release to pin: `rev` (a commit or a tag), else the tip of `origin/main` of `ROOT/DEP`.
+/// The other half (a commit's newest tag, a tag's commit) is read from `ROOT/DEP` only when a
+/// consumer is pinned that way; a commit with no tag stays without one, and the plan names the
+/// consumer that needs it.
+fn release(
+    runner: &impl Runner,
+    root: &Path,
+    dep: &str,
+    rev: Option<String>,
+) -> Result<Release, Error> {
+    let dir = root.join(dep);
+    let fetched = rev.is_none();
+    let fetch = || {
+        runner
+            .run("git", &["fetch", "origin"], Some(&dir))
+            .map(drop)
+    };
+    let mut release = match rev {
+        Some(rev) => Release::from(rev.as_str()),
+        None => {
+            fetch()?;
+            let tip = runner.run("git", &["rev-parse", "origin/main"], Some(&dir))?;
+            Release::from(tip.trim())
+        }
+    };
+    let (by_rev, by_tag) = kinds(root, dep)?;
+    if by_rev && release.hash.is_none() {
+        let tag = release.tag.clone().unwrap_or_default();
+        fetch()?;
+        let commit = runner.run(
+            "git",
+            &["rev-parse", &format!("{tag}^{{commit}}")],
+            Some(&dir),
+        )?;
+        release.hash = Some(commit.trim().to_owned());
+    }
+    if by_tag && release.tag.is_none() {
+        let hash = release.hash.clone().unwrap_or_default();
+        if !fetched {
+            fetch()?;
+        }
+        let tags = runner.run(
+            "git",
+            &["tag", "--points-at", &hash, "--sort=-v:refname"],
+            Some(&dir),
+        )?;
+        release.tag = tags
+            .lines()
+            .next()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(String::from);
+    }
+    Ok(release)
 }
 
 /// One report line per consumer.
@@ -78,17 +136,7 @@ pub fn run(
     let root: PathBuf = root.unwrap_or_else(|| {
         PathBuf::from(env("HOME").unwrap_or_default()).join("Source/Acteble/openacte")
     });
-    let rev = match rev {
-        Some(rev) => rev,
-        None => {
-            let dir = root.join(dep);
-            runner.run("git", &["fetch", "origin"], Some(&dir))?;
-            runner
-                .run("git", &["rev-parse", "origin/main"], Some(&dir))?
-                .trim()
-                .to_owned()
-        }
-    };
+    let release = release(runner, &root, dep, rev)?;
     let options = Options {
         gate,
         dry_run,
@@ -101,7 +149,7 @@ pub fn run(
         })),
     };
     let forge_for = |wt: &Path| Gh::new(runner).in_dir(wt);
-    let results = propagate(runner, &forge_for, &root, dep, &rev, &options)?;
+    let results = propagate(runner, &forge_for, &root, dep, &release, &options)?;
     for result in &results {
         writeln!(out, "{}", line(result)).map_err(|e| Error::Run(e.to_string()))?;
     }
