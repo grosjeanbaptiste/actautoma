@@ -189,7 +189,9 @@ fn clean_scoped(
             continue;
         }
         if tree.is_some_and(|p| !p.exists()) {
-            steps.push(keep("its worktree folder is gone: `git worktree prune` first"));
+            steps.push(keep(
+                "its worktree folder is gone: `git worktree prune` first",
+            ));
             continue;
         }
         if let Some(p) = tree {
