@@ -542,3 +542,60 @@ fn a_detached_main_checkout_is_never_removed() {
         "the main checkout is not a candidate: {steps:?}"
     );
 }
+
+#[test]
+fn a_pushed_branch_still_at_the_tip_of_the_base_is_kept() {
+    let dir = repo();
+    let wt = dir.join(".worktrees/fresh");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "fresh",
+            wt.to_str().unwrap(),
+            "main",
+        ],
+    );
+    git(&wt, &["push", "-q", "-u", "origin", "fresh"]);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(wt.exists(), "{steps:?}");
+    assert!(has_local(&dir, "fresh"));
+    assert!(!removed(&steps, "fresh"));
+}
+
+#[test]
+fn a_merged_branch_whose_upstream_is_gone_is_removed_though_local_main_is_behind() {
+    let dir = repo();
+    merged_elsewhere(&dir, "feat/old");
+    git(&dir, &["push", "-q", "origin", "--delete", "feat/old"]);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(removed(&steps, "feat/old"), "{steps:?}");
+    assert!(!has_local(&dir, "feat/old"));
+}
+
+#[test]
+fn a_branch_whose_worktree_folder_is_gone_is_kept_and_does_not_stop_the_rest() {
+    let dir = repo();
+    let lost = merged_elsewhere(&dir, "feat/lost");
+    std::fs::remove_dir_all(&lost).unwrap();
+    let fine = merged_elsewhere(&dir, "feat/fine");
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(has_local(&dir, "feat/lost"));
+    assert!(
+        steps
+            .iter()
+            .any(|s| matches!(s, Step::Kept { branch, .. } if branch == "feat/lost")),
+        "{steps:?}"
+    );
+    assert!(removed(&steps, "feat/fine"), "{steps:?}");
+    assert!(!fine.exists());
+}
