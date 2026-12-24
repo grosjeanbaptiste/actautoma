@@ -73,8 +73,14 @@ fn only_the_listed_path_goes_back_and_a_peers_edit_stays() {
     let (result, out) = discard(&dir, &["--path", "mine.txt"]);
     result.unwrap();
     assert_eq!(out.trim(), "discarded mine.txt");
-    assert_eq!(std::fs::read_to_string(dir.join("mine.txt")).unwrap(), "v1\n");
-    assert_eq!(std::fs::read_to_string(dir.join("peer.txt")).unwrap(), "peer\n");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("mine.txt")).unwrap(),
+        "v1\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("peer.txt")).unwrap(),
+        "peer\n"
+    );
 }
 
 #[test]
@@ -92,7 +98,10 @@ fn an_untracked_file_is_refused_and_kept() {
     std::fs::write(dir.join("new.txt"), "keep\n").unwrap();
     let err = discard(&dir, &["--path", "new.txt"]).0.unwrap_err();
     assert!(format!("{err:?}").contains("untracked"));
-    assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "keep\n");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("new.txt")).unwrap(),
+        "keep\n"
+    );
 }
 
 #[test]

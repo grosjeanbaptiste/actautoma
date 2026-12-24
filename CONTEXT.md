@@ -1,4 +1,4 @@
-# actautoma — state as of 2026-12-11
+# actautoma — state as of 2026-12-24
 
 The verified, current state of this project. Every session reads this file
 first and updates it after any act that changes the state (a send, a merge,
@@ -8,6 +8,8 @@ re-checked; anything not yet verified is marked "unverified". No secrets,
 tokens or personal identifiers here.
 
 ## Decisions
+
+- 2026-12-24 (branch `fix/clean-keeps-busy-worktrees`): `clean` (and so `ship`, `land`, `actrepo pr merge`) keeps a merged or detached worktree that a running process uses, reason "a running process uses it"; one `lsof -w -n -P -FpRn` per run (0.4 s; without `-n -P` it took 45 s), this process and its ancestors left out so `ship` still cleans the worktree it runs in; lsof failing keeps every worktree ("cannot tell"). Found when `actrepo pr merge 13` on actcorpus removed `.worktrees/lots` (merged long before) and the detached `actcorpus-worktrees/formats` under three running `chaine` workers; both recreated at their commits and rebuilt. Tests: 2 real-process tests in `tests/clean.rs` seen red then green, 2 unit tests in `src/clean.rs`; suite, clippy `-D warnings`, fmt clean. `actrepo` must bump its pin to get it.
 
 - 2026-12-11 (PR #92, merged, ROADMAP only): a `git push` whose pre-push gate waits in the queue loses its SSH connection (GitHub closed it after 224 min of queue wait on dotfiles `feat/volumes-status-actparc`; the gate went green, the push exited 141). Wanted verb in the ROADMAP table: `actautoma push --branch B` runs the keyed gate before opening the connection.
 - 2026-12-09 (branch `feat/version-verb`): `actautoma version [--file MANIFEST] [--dry-run]` moves the version of a `pubspec.yaml` or `Cargo.toml` by the Conventional Commits made since that version name was set (newest commit declaring it whose parent does not; a build-number change does not count), no tag needed, build number kept, no commit or tag. First port of the owner's directive of 2026-12-09 (no `make`, every Makefile target and project script becomes generic Rust in the OpenActe tools): it replaces melos_apps' `make version_acteble` (`melos version --scope=acteble ...`). `src/bump.rs` (Conventional Commits to a semver bump, 18 tests), `src/version_file.rs` (manifest read/rewrite, 11 tests), `src/version_cli.rs` with 12 real-git tests in `tests/version_cli.rs`; all 41 seen red (`not yet implemented`) then green, plus a `1.+2.3` case seen red against `u64::parse`. Suite green, clippy `-D warnings` and fmt clean; `cargo mutants -f` on the three files: 63 mutants, 58 caught, 5 unviable, 0 missed. Next: melos_apps `version_acteble` calls this verb instead of melos.

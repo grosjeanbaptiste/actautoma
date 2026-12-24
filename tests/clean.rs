@@ -651,3 +651,66 @@ fn a_branch_whose_worktree_folder_is_gone_is_kept_and_does_not_stop_the_rest() {
     assert!(removed(&steps, "feat/fine"), "{steps:?}");
     assert!(!fine.exists());
 }
+
+/// A process whose working directory is `dir`, killed when dropped.
+struct Busy(std::process::Child);
+
+impl Busy {
+    fn in_dir(dir: &Path) -> Self {
+        Busy(
+            Command::new("sleep")
+                .arg("60")
+                .current_dir(dir)
+                .spawn()
+                .expect("sleep runs"),
+        )
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn kept_because(steps: &[Step], name: &str, why: &str) -> bool {
+    steps.iter().any(
+        |s| matches!(s, Step::Kept { branch, reason } if branch == name && reason.contains(why)),
+    )
+}
+
+#[test]
+fn a_merged_worktree_a_running_process_uses_is_kept() {
+    // Seen on 2026-12-24: `pr merge` cleaned actcorpus `.worktrees/lots`, merged long before,
+    // under three `chaine` workers that ran its binary and read its files.
+    let dir = repo();
+    let wt = merged_with_worktree(&dir, "feat/busy");
+    let _busy = Busy::in_dir(&wt);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(wt.exists(), "worktree removed under a running process");
+    assert!(has_local(&dir, "feat/busy"));
+    assert!(
+        kept_because(&steps, "feat/busy", "a running process uses it"),
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn a_detached_worktree_a_running_process_uses_is_kept() {
+    let dir = repo();
+    let wt = detached_at(&dir, "busy", "main");
+    let _busy = Busy::in_dir(&wt);
+
+    let steps = clean(&ProcessRunner, &dir, "main", true).unwrap();
+
+    assert!(wt.exists(), "worktree removed under a running process");
+    // git may print the folder through a resolved symlink (/private/var on macOS).
+    assert!(
+        steps.iter().any(|s| matches!(s, Step::Kept { branch, reason }
+            if branch.ends_with(".worktrees/busy") && reason.contains("a running process uses it"))),
+        "{steps:?}"
+    );
+}
