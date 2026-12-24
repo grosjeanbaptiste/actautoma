@@ -2,7 +2,7 @@
 //!
 //! Only a branch that `branches::classify` calls `Merged` is touched, and only when it was
 //! pushed once (a branch just cut from the base has no commit either, and looks merged), its
-//! worktree is clean and it is not checked out in the main checkout. A superseded branch whose
+//! worktree is clean, no running process uses it, and it is not checked out in the main checkout. A superseded branch whose
 //! tree is exactly the base's is removed too, pushed or not: it holds nothing more than the base.
 //! Everything else is kept and says why. Unmerged, other superseded and conflicting branches are
 //! never touched: those are the owner's call.
@@ -38,6 +38,54 @@ fn worktrees(runner: &dyn Runner, dir: &Path) -> Result<Vec<(PathBuf, String)>, 
         }
     }
     Ok(found)
+}
+
+/// The paths running processes hold open, working directory and executable included, leaving
+/// out this process and its ancestors (the shell that ran `ship` inside the worktree it cleans);
+/// `None` when `lsof` cannot say. `-n -P` skip the name lookups that made one call take 45 s.
+fn open_paths(runner: &dyn Runner) -> Option<Vec<PathBuf>> {
+    let text = runner
+        .run("lsof", &["-w", "-n", "-P", "-FpRn"], None)
+        .ok()?;
+    Some(foreign_paths(&text, std::process::id()))
+}
+
+/// The `n` paths of `lsof -FpRn` output that belong to no process in the chain from `me` up.
+fn foreign_paths(text: &str, me: u32) -> Vec<PathBuf> {
+    let mut parent = std::collections::HashMap::new();
+    let mut files: Vec<(u32, PathBuf)> = Vec::new();
+    let mut pid = 0;
+    for line in text.lines() {
+        if let Some(p) = line.strip_prefix('p') {
+            pid = p.parse().unwrap_or(0);
+        } else if let Some(r) = line.strip_prefix('R') {
+            parent.insert(pid, r.parse::<u32>().unwrap_or(0));
+        } else if let Some(n) = line.strip_prefix('n').filter(|n| n.starts_with('/')) {
+            files.push((pid, PathBuf::from(n)));
+        }
+    }
+    let mut mine = std::collections::HashSet::new();
+    let mut at = me;
+    while at > 1 && mine.insert(at) {
+        at = parent.get(&at).copied().unwrap_or(0);
+    }
+    files
+        .into_iter()
+        .filter(|(p, _)| !mine.contains(p))
+        .map(|(_, f)| f)
+        .collect()
+}
+
+/// Why `tree` must stay because of a running process, if it must: one holds a file under it, or
+/// `lsof` could not tell (removing blind is what cost a running job its files).
+fn busy(tree: &Path, open: Option<&[PathBuf]>) -> Option<&'static str> {
+    let Some(open) = open else {
+        return Some("cannot tell whether a running process uses it: lsof failed");
+    };
+    let real = std::fs::canonicalize(tree).unwrap_or_else(|_| tree.to_path_buf());
+    open.iter()
+        .any(|p| p.starts_with(tree) || p.starts_with(&real))
+        .then_some("a running process uses it")
 }
 
 /// The short sha `name` points at; empty when git cannot say.
@@ -139,6 +187,7 @@ fn clean_scoped(
     };
     let top = PathBuf::from(git(runner, dir, &["rev-parse", "--show-toplevel"])?.trim());
     let trees = worktrees(runner, dir)?;
+    let open = open_paths(runner);
     let mut steps = Vec::new();
     if only.is_none() {
         steps.extend(backups(runner, dir, base, apply)?);
@@ -202,6 +251,10 @@ fn clean_scoped(
                 steps.push(keep("its worktree has local changes"));
                 continue;
             }
+            if let Some(why) = busy(p, open.as_deref()) {
+                steps.push(keep(why));
+                continue;
+            }
         }
         let tip = tip(runner, dir, &name);
         if apply {
@@ -228,7 +281,7 @@ fn clean_scoped(
         steps.push(Step::Removed { branch: name, tip });
     }
     if only.is_none() {
-        steps.extend(detached(runner, dir, base, &top, apply)?);
+        steps.extend(detached(runner, dir, base, &top, apply, open.as_deref())?);
     }
     Ok(steps)
 }
@@ -260,6 +313,7 @@ fn detached(
     base: &str,
     top: &Path,
     apply: bool,
+    open: Option<&[PathBuf]>,
 ) -> Result<Vec<Step>, Error> {
     let mut steps = Vec::new();
     for (path, head) in detached_trees(runner, dir)? {
@@ -277,6 +331,13 @@ fn detached(
             });
             continue;
         }
+        if let Some(why) = busy(&path, open) {
+            steps.push(Step::Kept {
+                branch: name,
+                reason: why.into(),
+            });
+            continue;
+        }
         let tip = tip(runner, dir, &head);
         if apply {
             git(runner, dir, &["worktree", "remove", &name])?;
@@ -284,4 +345,29 @@ fn detached(
         steps.push(Step::Removed { branch: name, tip });
     }
     Ok(steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_files_of_this_process_and_its_ancestors_do_not_count() {
+        let text = "p1\nR0\nn/\np10\nR1\nn/wt/shell\np20\nR10\nn/wt/me\np30\nR1\nn/wt/job\nnpipe\n";
+        assert_eq!(
+            foreign_paths(text, 20),
+            [PathBuf::from("/"), PathBuf::from("/wt/job")]
+        );
+    }
+
+    #[test]
+    fn a_tree_is_busy_when_a_path_under_it_is_open_or_when_lsof_failed() {
+        let open = [PathBuf::from(
+            "/r/.worktrees/lots/rust/target/release/chaine",
+        )];
+        assert!(busy(Path::new("/r/.worktrees/lots"), Some(&open)).is_some());
+        assert!(busy(Path::new("/r/.worktrees/lot"), Some(&open)).is_none());
+        assert!(busy(Path::new("/r/.worktrees/other"), Some(&open)).is_none());
+        assert!(busy(Path::new("/r/.worktrees/other"), None).is_some());
+    }
 }
