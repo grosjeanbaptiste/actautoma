@@ -207,7 +207,7 @@ pub fn ship(
     }
     forge.merge_pr(pr.number)?;
     let number = pr.number;
-    Ok(match stale_primary(runner, dir) {
+    Ok(match stale_primary(runner, dir, &repo.default_branch) {
         Some(why) => Outcome::MergedStale { number, url, why },
         None => Outcome::Merged { number, url },
     })
@@ -247,9 +247,14 @@ pub(crate) fn checkout_kind(runner: &impl Runner, dir: &Path) -> Checkout {
 
 /// Fast-forwards the primary checkout after a merge made from a linked worktree; the reason it
 /// stayed behind, if it did.
-fn stale_primary(runner: &impl Runner, dir: &Path) -> Option<String> {
-    let Checkout::Linked(primary) = checkout_kind(runner, dir) else {
-        return None;
-    };
-    advance_checkout(runner, &primary).err()
+/// Run from the primary checkout itself, the checkout first switches back to the base.
+fn stale_primary(runner: &impl Runner, dir: &Path, base: &str) -> Option<String> {
+    match checkout_kind(runner, dir) {
+        Checkout::Linked(primary) => advance_checkout(runner, &primary).err(),
+        Checkout::Primary => git(runner, dir, &["switch", "-q", base])
+            .map_err(|e| format!("cannot switch to {base}: {e}"))
+            .and_then(|_| advance_checkout(runner, dir))
+            .err(),
+        Checkout::Unknown => None,
+    }
 }
