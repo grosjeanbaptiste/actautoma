@@ -542,14 +542,41 @@ fn a_dirty_primary_checkout_is_left_alone_and_named() {
     );
 }
 
+/// Run from the primary checkout on its feature branch, nothing else holds `main`: after the
+/// merge the checkout goes back to the base, fast-forwards and reinstalls, as from a worktree.
 #[test]
-fn shipping_from_the_primary_checkout_itself_advances_nothing() {
+fn shipping_from_the_primary_checkout_switches_it_to_the_base_and_reinstalls() {
     let mut tools = Tools::in_linked_worktree();
     tools.toplevel = "/p/repo\n";
     let hub = Hub::new("me/actindexer");
     let out = go(&tools, &hub, &options()).unwrap();
-    assert!(matches!(out, Outcome::Merged { .. }), "{out:?}");
-    assert!(!tools.ran().iter().any(|l| l.starts_with("git merge")));
+    assert!(matches!(out, Outcome::Merged { number: 7, .. }), "{out:?}");
+    let ran = tools.ran();
+    let at = |line: &str| ran.iter().position(|l| l == line);
+    let switch = at("git switch -q main").expect("switched to main");
+    let ff = at("git merge --ff-only origin/main").expect("fast-forwarded");
+    let merged = ran
+        .iter()
+        .position(|l| l.starts_with("git switch"))
+        .unwrap();
+    assert!(switch < ff, "{ran:?}");
+    assert_eq!(switch, merged);
+    assert!(
+        ran[ff..]
+            .iter()
+            .any(|l| l.starts_with("actinstall update --repo")),
+        "{ran:?}"
+    );
+}
+
+#[test]
+fn a_held_pull_request_leaves_the_primary_checkout_on_its_branch() {
+    let mut tools = Tools::in_linked_worktree();
+    tools.toplevel = "/p/repo\n";
+    let hub = Hub::new("me/acteble_api");
+    let out = go(&tools, &hub, &options()).unwrap();
+    assert!(matches!(out, Outcome::Held { .. }), "{out:?}");
+    assert!(!tools.ran().iter().any(|l| l.starts_with("git switch")));
 }
 
 #[test]

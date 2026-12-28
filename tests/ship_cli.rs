@@ -136,3 +136,53 @@ fn a_ship_from_a_linked_worktree_removes_the_branch_and_the_worktree() {
     assert!(git(&work, &["branch", "--list", "feat/x"]).is_empty());
     assert!(git(&work, &["ls-remote", "--heads", "origin", "feat/x"]).is_empty());
 }
+
+#[test]
+fn a_ship_from_the_primary_checkout_returns_it_to_main_and_removes_the_branch() {
+    let root = std::env::temp_dir().join(format!(
+        "actautoma-ship-primary-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
+    let work = root.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    git(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+    git(&work, &["init", "-q", "-b", "main"]);
+    let origin = root.join("origin.git");
+    git(
+        &work,
+        &["remote", "add", "origin", origin.to_str().unwrap()],
+    );
+    std::fs::write(work.join("a.txt"), "base\n").unwrap();
+    git(&work, &["add", "a.txt"]);
+    git(&work, &["commit", "-q", "-m", "base"]);
+    git(&work, &["push", "-q", "origin", "main"]);
+    git(&work, &["switch", "-q", "-c", "feat/x"]);
+    std::fs::write(work.join("b.txt"), "x\n").unwrap();
+    git(&work, &["add", "b.txt"]);
+    git(&work, &["commit", "-q", "-m", "work"]);
+
+    let forge = Local {
+        origin: origin.clone(),
+        branch: "feat/x".into(),
+    };
+    let args: Vec<String> = ["ship", "--gate", "true", "--ci-wait", "0"]
+        .map(String::from)
+        .to_vec();
+    let mut out = Vec::new();
+    dispatch(&args, &work, &|_| None, &forge, &ProcessRunner, &mut out).unwrap();
+
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.starts_with("merged #1"), "{out}");
+    assert_eq!(
+        git(&work, &["branch", "--show-current"]).trim(),
+        "main",
+        "{out}"
+    );
+    assert!(
+        work.join("b.txt").exists(),
+        "main not fast-forwarded: {out}"
+    );
+    assert!(out.contains("removed feat/x "), "{out}");
+    assert!(git(&work, &["branch", "--list", "feat/x"]).is_empty());
+}

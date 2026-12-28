@@ -197,7 +197,8 @@ fn ship_verb(
         .unwrap_or_default();
     let primary = match crate::ship::checkout_kind(runner, cwd) {
         crate::ship::Checkout::Linked(primary) => Some(primary),
-        _ => None,
+        crate::ship::Checkout::Primary => Some(cwd.to_path_buf()),
+        crate::ship::Checkout::Unknown => None,
     };
     let outcome = crate::ship::ship(forge, runner, cwd, &options)?;
     say(out, &describe_ship(&outcome))?;
